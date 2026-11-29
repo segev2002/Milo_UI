@@ -8,6 +8,8 @@ import type {
   Campaign,
   CampaignInput,
   ConsoleActivity,
+  Conversation,
+  ConversationDetail,
   MiloNotification,
   SaleRow,
   SalesSheet,
@@ -127,6 +129,22 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
 
 export async function sendTurn(body: TurnRequest): Promise<TurnResponse> {
   return request<TurnResponse>("/agent/turn", { method: "POST", body: JSON.stringify(body) });
+}
+
+/* --- "שאל את מילו" history (30 days) ------------------------------------- */
+
+const CONVERSATIONS = "/agent/conversations";
+
+export async function listConversations(): Promise<Conversation[]> {
+  return request<Conversation[]>(CONVERSATIONS);
+}
+
+export async function getConversation(id: string): Promise<ConversationDetail> {
+  return request<ConversationDetail>(`${CONVERSATIONS}/${encodeURIComponent(id)}`);
+}
+
+export async function deleteConversation(id: string): Promise<void> {
+  await request(`${CONVERSATIONS}/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 export async function health(): Promise<Health> {

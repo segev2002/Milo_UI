@@ -6,7 +6,7 @@ import { ArrowUpRight } from "lucide-react";
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { DayPicker } from "react-day-picker";
 import { he } from "react-day-picker/locale";
-import { LuCalendarDays, LuCheck, LuChevronDown } from "react-icons/lu";
+import { LuCalendarDays, LuCheck, LuChevronDown, LuChevronLeft, LuChevronRight } from "react-icons/lu";
 import { loading } from "../lib/api";
 import { insurerLogo } from "../lib/insurers";
 import type { ReportStatus } from "../types";
@@ -316,6 +316,95 @@ function isoDay(day: Date): string {
   return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
 }
 
+const MONTH_NAMES = Array.from({ length: 12 }, (_, i) =>
+  new Date(2026, i, 1).toLocaleDateString("he-IL", { month: "short" }),
+);
+
+/**
+ * A month — "YYYY-MM" — in the same calendar as the sales page's months: a year
+ * with arrows and its twelve months. `max` ("YYYY-MM") is the last month offered.
+ */
+export function MonthField({
+  value,
+  onChange,
+  max,
+  placeholder = "בחירת חודש",
+  className = "",
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  max?: string;
+  placeholder?: string;
+  className?: string;
+}) {
+  const shownYear = () => Number((value || max || isoDay(new Date())).slice(0, 4));
+  const [year, setYear] = useState(shownYear);
+  const label = value
+    ? new Date(`${value}-01T00:00`).toLocaleDateString("he-IL", { month: "long", year: "numeric" })
+    : placeholder;
+  const arrow =
+    "rounded-lg p-1.5 text-ink-700 transition-colors hover:bg-ink-50 disabled:opacity-30 disabled:hover:bg-transparent";
+
+  return (
+    <Popover className={`relative ${className}`}>
+      <PopoverButton
+        onClick={() => setYear(shownYear())}
+        className={`${FIELD} flex items-center justify-between gap-2 text-right ${value ? "" : "text-muted"}`}
+      >
+        <span className="truncate">{label}</span>
+        <LuCalendarDays className="h-4 w-4 shrink-0 text-muted" />
+      </PopoverButton>
+      <PopoverPanel
+        anchor="bottom start"
+        className="z-[60] mt-1 w-72 rounded-xl border border-line bg-white p-3 shadow-lg outline-none"
+      >
+        {({ close }) => (
+          <div className="space-y-3">
+            {/* Right to left: the earlier year on the right. */}
+            <div className="flex items-center justify-between">
+              <button type="button" onClick={() => setYear(year - 1)} aria-label="השנה הקודמת" className={arrow}>
+                <LuChevronRight className="h-4 w-4" />
+              </button>
+              <span className="text-sm font-bold text-ink-900">{year}</span>
+              <button
+                type="button"
+                onClick={() => setYear(year + 1)}
+                disabled={!!max && year >= Number(max.slice(0, 4))}
+                aria-label="השנה הבאה"
+                className={arrow}
+              >
+                <LuChevronLeft className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {MONTH_NAMES.map((name, i) => {
+                const key = `${year}-${String(i + 1).padStart(2, "0")}`;
+                const chosen = key === value;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    disabled={!!max && key > max}
+                    onClick={() => {
+                      onChange(key);
+                      close();
+                    }}
+                    className={`rounded-lg py-2 text-sm transition-colors disabled:opacity-30 disabled:hover:bg-transparent ${
+                      chosen ? "bg-ink-900 font-semibold text-champagne" : "text-ink-900 hover:bg-ink-50"
+                    }`}
+                  >
+                    {name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </PopoverPanel>
+    </Popover>
+  );
+}
+
 /** "17 בנוב׳ 2026 – 23 בנוב׳ 2026" — or one day when both ends are the same. */
 export function rangeLabel(start: string, end: string): string {
   const show = (text: string) =>
@@ -517,6 +606,7 @@ export function TiltCard({
   onAction,
   disabled = false,
   description,
+  compact = false,
 }: {
   title: string;
   subtitle: ReactNode;
@@ -531,6 +621,8 @@ export function TiltCard({
   actionText: string;
   onAction: () => void;
   disabled?: boolean;
+  /** Smaller, so a page of many cards fits one screen (פעולות נפוצות). */
+  compact?: boolean;
 }) {
   const still = useReducedMotion();
   const x = useMotionValue(0);
@@ -553,21 +645,29 @@ export function TiltCard({
           y.set(0);
         }}
         style={{ rotateX, rotateY, transformStyle: "preserve-3d" }}
-        className="relative h-[21rem] w-full rounded-2xl border border-line bg-white shadow-xl"
+        className={`relative w-full rounded-2xl border border-line bg-white shadow-xl ${compact ? "h-[9rem]" : "h-[21rem]"}`}
       >
         <div
           style={{ transform: "translateZ(40px)", transformStyle: "preserve-3d", background: color }}
-          className="absolute inset-3 grid grid-rows-[auto_1fr_auto] overflow-hidden rounded-xl p-4 text-white shadow-lg"
+          className={`absolute grid grid-rows-[auto_1fr_auto] overflow-hidden rounded-xl text-white shadow-lg ${
+            compact ? "inset-1.5 gap-1 px-3 py-2" : "inset-3 p-4"
+          }`}
         >
           {/* Darker at the bottom, so white text reads on any brand colour. */}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/50" />
 
           <div className="relative flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h3 style={{ transform: "translateZ(40px)" }} className="truncate font-display text-2xl font-bold">
+              <h3
+                style={{ transform: "translateZ(40px)" }}
+                className={`truncate font-display font-bold ${compact ? "text-base" : "text-2xl"}`}
+              >
                 {title}
               </h3>
-              <div style={{ transform: "translateZ(30px)" }} className="mt-1 text-base text-white/90">
+              <div
+                style={{ transform: "translateZ(30px)" }}
+                className={compact ? "text-[0.6875rem] text-white/80" : "mt-1 text-base text-white/90"}
+              >
                 {subtitle}
               </div>
             </div>
@@ -587,18 +687,29 @@ export function TiltCard({
             )}
           </div>
 
-          <div className="relative flex flex-col items-center justify-center gap-3">
+          <div
+            className={`relative flex items-center ${
+              compact ? "min-h-0 gap-2.5" : "flex-col justify-center gap-3"
+            }`}
+          >
             <div
               // Solid white: the console's glass theme would turn bg-white translucent.
               style={{ transform: "translateZ(60px)", background: "#fff", backdropFilter: "none" }}
-              className="flex h-24 w-24 items-center justify-center rounded-2xl p-3 shadow-lg"
+              className={`flex shrink-0 items-center justify-center shadow-lg ${
+                compact ? "h-9 w-9 rounded-lg p-1.5" : "h-24 w-24 rounded-2xl p-3"
+              }`}
             >
               {logo}
             </div>
             {description && (
               <p
+                title={compact ? description : undefined}
                 style={{ transform: "translateZ(30px)" }}
-                className="line-clamp-2 max-w-[22rem] text-center text-sm leading-relaxed text-white/85"
+                className={
+                  compact
+                    ? "line-clamp-2 min-w-0 text-start text-[0.6875rem] leading-snug text-white/85"
+                    : "line-clamp-2 max-w-[22rem] text-center text-sm leading-relaxed text-white/85"
+                }
               >
                 {description}
               </p>
@@ -612,7 +723,7 @@ export function TiltCard({
             whileHover={still || disabled ? undefined : { scale: 1.04 }}
             whileTap={still || disabled ? undefined : { scale: 0.96 }}
             style={{ transform: "translateZ(40px)" }}
-            className="relative w-full rounded-lg bg-white/15 py-3 text-center text-base font-semibold ring-1 ring-inset ring-white/25 backdrop-blur-md transition-colors hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-60"
+            className={`relative w-full rounded-lg bg-white/15 text-center font-semibold ${compact ? "py-1 text-xs" : "py-3 text-base"} ring-1 ring-inset ring-white/25 backdrop-blur-md transition-colors hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-60`}
           >
             {actionText}
           </motion.button>
