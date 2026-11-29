@@ -395,13 +395,11 @@ function GoogleWindow({ google, onClose }: { google: SystemsState["google"]; onC
           </p>
         </div>
       ) : (
-        <p className="text-body">חשבון ה-Google של הסוכנות, באישור אחד. מהמייל מילו קורא רק שולח, נושא ושורת פתיחה של מיילים שלא נקראו, לתדריך הבוקר.</p>
+        <p className="text-body">חשבון ה-Google של הסוכנות, באישור אחד.</p>
       )}
       <ul className="divide-y divide-line rounded-xl border border-line">
         {GOOGLE_SERVICES.map((service) => {
-          // Gmail connected before the brief read mail: sending works, reading needs a reconnect.
-          const stale = service.key === "gmail" && google.connected && google.gmail && !google.gmail_read;
-          const on = google.connected && google[service.key] && !stale;
+          const on = google.connected && google[service.key];
           return (
             <li key={service.key} className="flex items-center gap-3 px-4 py-3">
               <span className="shrink-0">{service.logo}</span>
@@ -409,7 +407,7 @@ function GoogleWindow({ google, onClose }: { google: SystemsState["google"]; onC
                 <span className="block font-semibold text-ink-900">{service.name}</span>
                 <span className="block text-sm text-muted">{service.what}</span>
               </span>
-              <Connected on={on}>{on ? "מחובר" : stale ? "צריך חיבור מחדש" : "לא מחובר"}</Connected>
+              <Connected on={on}>{on ? "מחובר" : "לא מחובר"}</Connected>
             </li>
           );
         })}
