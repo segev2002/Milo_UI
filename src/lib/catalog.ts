@@ -13,6 +13,8 @@ export interface ScenarioMeta {
   phoneInput?: boolean;
   /** Offers PolyWizz | Surense; Surense adds "בשורנס" to the prompt. */
   providerChoice?: boolean;
+  /** Asks for a month and policy kinds (the renewals search). */
+  monthInput?: boolean;
 }
 
 /** Mirrors agent-spec.md's ten scenarios plus the conversational extras. */
@@ -98,6 +100,17 @@ export const SCENARIOS: ScenarioMeta[] = [
     phoneInput: true,
     providerChoice: true,
     prompt: "צור לקוח חדש",
+    audience: "sigal",
+  },
+  {
+    intent: "policy_renewals",
+    scenario: null,
+    name: "חידושים",
+    what: "ביטוחי חיים / ריסק, חיים משכנתא ובריאות שהתחילו בחודש מסוים — ברירת מחדל: לפני 3 שנים. החיפוש עובר על כל הלקוחות ולוקח כמה דקות; התשובה מגיעה לשיחה.",
+    cadence: "לפי בקשה",
+    needsClient: true,
+    monthInput: true,
+    prompt: "חידושים",
     audience: "sigal",
   },
   {

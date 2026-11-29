@@ -36,6 +36,10 @@ export interface TurnResponse {
   /** Structured answer. Prefer this over `report` when present.
    *  Optional: older builds and the mock transport do not send it. */
   data?: TurnData | null;
+  /** The conversation this turn was saved in ("שאל את מילו" history). */
+  conversation_id?: string | null;
+  /** Milo is still working on it (the renewals search); the answer arrives in the conversation. */
+  pending?: boolean;
 }
 
 export interface TurnRequest {
@@ -45,6 +49,31 @@ export interface TurnRequest {
   client_id_number?: string | null;
   client_name?: string | null;
   parameters?: Record<string, unknown>;
+  conversation_id?: string | null;
+}
+
+/** GET /agent/conversations — one "שאל את מילו" conversation (kept 30 days). */
+export interface Conversation {
+  id: string;
+  title: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** GET /agent/conversations/{id} */
+export interface ConversationDetail extends Conversation {
+  messages: {
+    id: string;
+    role: "user" | "milo";
+    text: string;
+    at: string;
+    pending: boolean;
+    intent?: string | null;
+    status?: string | null;
+    report?: Report | null;
+    data?: TurnData | null;
+    missing_information?: string[];
+  }[];
 }
 
 /** GET /agent/whoami */
@@ -227,6 +256,7 @@ export type Intent =
   | "open_tasks"
   | "create_client"
   | "analyze_client"
+  | "policy_renewals"
   | "restart"
   | "help"
   | "unknown";
@@ -248,6 +278,8 @@ export interface ChatMessage {
   awaiting?: string[];
   withheld?: string[];
   durationMs?: number;
+  /** Answered "working on it"; the real answer is still coming (polled). */
+  waiting?: boolean;
 }
 
 /* --------------------------------------------------------------------------

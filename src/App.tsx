@@ -96,7 +96,7 @@ export default function App() {
     }
   }, [theme]);
 
-  const { messages, busy, ask, reset } = useMilo();
+  const { messages, busy, loading, ask, newChat, open, remove, conversationId, conversations, refreshList } = useMilo();
 
   /** Health is best-effort: the console stays usable when the API is briefly
       unreachable, and the sidebar carries the status quietly. */
@@ -196,6 +196,14 @@ export default function App() {
     navigate("/chat", { replace: true });
     void ask(`סקירה על ${linkedClient}`, { intent: "client_overview", client_crm_id: linkedClient.toUpperCase() });
   }, [me, linkedClient, navigate, ask]);
+
+  //: /chat?conversation=<id> — the link Milo sends on WhatsApp when a search is done.
+  const linkedConversation = view === "chat" ? new URLSearchParams(location.search).get("conversation") : null;
+  useEffect(() => {
+    if (!me || !linkedConversation) return;
+    navigate("/chat", { replace: true });
+    void open(linkedConversation);
+  }, [me, linkedConversation, navigate, open]);
 
   const head = TITLES[view] ?? TITLES.tasks;
 
@@ -304,8 +312,14 @@ export default function App() {
                 <Chat
                   messages={messages}
                   busy={busy}
+                  loading={loading}
                   onAsk={(prompt, request) => void ask(prompt, request)}
-                  onRestart={reset}
+                  onNewChat={newChat}
+                  conversations={conversations}
+                  conversationId={conversationId}
+                  onOpen={(id) => void open(id)}
+                  onDelete={remove}
+                  onLoadList={refreshList}
                 />
               }
             />
