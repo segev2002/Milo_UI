@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   LuCake,
+  LuCalendarClock,
   LuClipboardList,
   LuFileSpreadsheet,
   LuListChecks,
@@ -16,7 +17,7 @@ import type { ScenarioMeta } from "../lib/catalog";
 import type { TurnRequest } from "../types";
 import { clientReference } from "./Chat";
 import { Window } from "./Systems";
-import { Button, TiltCard } from "./ui";
+import { Button, MonthField, TiltCard } from "./ui";
 
 /** Each skill's card: an icon on the white tile and a face colour, in the console's own greens and blues. */
 const LOOK: Record<string, { icon: ReactNode; color: string }> = {
@@ -29,6 +30,7 @@ const LOOK: Record<string, { icon: ReactNode; color: string }> = {
   open_tasks: { icon: <LuClipboardList className="h-full w-full text-[#6d28d9]" />, color: "linear-gradient(135deg, #7c3aed, #4c1d95)" },
   create_client: { icon: <LuUserPlus className="h-full w-full text-[#0f766e]" />, color: "linear-gradient(135deg, #14b8a6, #0f5f59)" },
   analyze_client: { icon: <LuFileSpreadsheet className="h-full w-full text-[#15803d]" />, color: "linear-gradient(135deg, #16a34a, #14532d)" },
+  policy_renewals: { icon: <LuCalendarClock className="h-full w-full text-[#b45309]" />, color: "linear-gradient(135deg, #b45309, #78350f)" },
 };
 const FALLBACK = { icon: <LuListChecks className="h-full w-full text-ink-700" />, color: "linear-gradient(135deg, #0b6b57, #063d33)" };
 
@@ -44,10 +46,12 @@ export function Playbook({
   onRun: (prompt: string, request: TurnRequest) => void;
 }) {
   const [open, setOpen] = useState<ScenarioMeta | null>(null);
+  const big = useBigScreen();
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+      {/* A big screen has room for the full cards; a smaller one gets compact cards, so all fit one page. */}
+      <div className={big ? "grid gap-6 sm:grid-cols-2 xl:grid-cols-3" : "grid gap-3 sm:grid-cols-2 lg:grid-cols-4"}>
         {SCENARIOS.map((scenario) => {
           const look = LOOK[scenario.intent] ?? FALLBACK;
           return (
@@ -58,7 +62,16 @@ export function Playbook({
               description={scenario.what}
               logo={look.icon}
               color={look.color}
-              actionText={scenario.needsClient ? (scenario.phoneInput ? "הרץ עם טלפון" : "בחירת לקוח והרצה") : "הרץ עכשיו"}
+              compact={!big}
+              actionText={
+                scenario.monthInput
+                  ? "בחירת חודש והרצה"
+                  : scenario.needsClient
+                    ? scenario.phoneInput
+                      ? "הרץ עם טלפון"
+                      : "בחירת לקוח והרצה"
+                    : "הרץ עכשיו"
+              }
               disabled={busy}
               onAction={() =>
                 scenario.needsClient ? setOpen(scenario) : onRun(scenario.prompt, { intent: scenario.intent })
@@ -68,7 +81,18 @@ export function Playbook({
         })}
       </div>
 
-      {open && (
+      {open?.monthInput && (
+        <RenewalsWindow
+          scenario={open}
+          busy={busy}
+          onClose={() => setOpen(null)}
+          onRun={(prompt, request) => {
+            setOpen(null);
+            onRun(prompt, request);
+          }}
+        />
+      )}
+      {open && !open.monthInput && (
         <ClientWindow
           scenario={open}
           busy={busy}
@@ -81,6 +105,20 @@ export function Playbook({
       )}
     </div>
   );
+}
+
+//: Tailwind's 2xl: from here the full cards look right.
+const BIG_SCREEN = "(min-width: 96rem)";
+
+function useBigScreen(): boolean {
+  const [big, setBig] = useState(() => window.matchMedia(BIG_SCREEN).matches);
+  useEffect(() => {
+    const query = window.matchMedia(BIG_SCREEN);
+    const onChange = () => setBig(query.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+  return big;
 }
 
 /** "#1 · שבועי · לפי בקשה", or who it is for when it has no scenario number. */
@@ -168,6 +206,80 @@ function ClientWindow({
           ביטול
         </Button>
         <Button disabled={busy || !value} onClick={run}>
+          הרץ עכשיו
+        </Button>
+      </div>
+    </Window>
+  );
+}
+
+const KINDS: { key: string; label: string }[] = [
+  { key: "life", label: "חיים / ריסק" },
+  { key: "mortgage", label: "חיים משכנתא" },
+  { key: "health", label: "בריאות" },
+];
+
+/** This month, 3 years ago — when a policy usually comes up for renewal. */
+function renewalMonth(): string {
+  const now = new Date();
+  return `${now.getFullYear() - 3}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** The renewals search: the month the policies started (3 years ago by default) and their kinds. */
+function RenewalsWindow({
+  scenario,
+  busy,
+  onClose,
+  onRun,
+}: {
+  scenario: ScenarioMeta;
+  busy: boolean;
+  onClose: () => void;
+  onRun: (prompt: string, request: TurnRequest) => void;
+}) {
+  const [month, setMonth] = useState(renewalMonth);
+  const [kinds, setKinds] = useState<string[]>(KINDS.map((k) => k.key));
+  const look = LOOK[scenario.intent] ?? FALLBACK;
+
+  function run() {
+    if (!month || !kinds.length) return;
+    const [year, number] = month.split("-");
+    onRun(`${scenario.prompt} ${number}.${year}`, { intent: scenario.intent, parameters: { month, kinds } });
+  }
+
+  return (
+    <Window title={scenario.name} logo={<span className="h-9 w-9">{look.icon}</span>} onClose={onClose}>
+      <p className="text-body">{scenario.what}</p>
+      <div>
+        <span className="block text-sm font-semibold text-ink-900">חודש תחילת הפוליסה</span>
+        <MonthField value={month} onChange={setMonth} max={new Date().toISOString().slice(0, 7)} className="mt-1.5" />
+      </div>
+      <div>
+        <p className="text-sm font-semibold text-ink-900">סוג ביטוח</p>
+        <div className="mt-1.5 flex flex-wrap gap-2" role="group" aria-label="סוג ביטוח">
+          {KINDS.map((kind) => {
+            const on = kinds.includes(kind.key);
+            return (
+              <button
+                key={kind.key}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setKinds(on ? kinds.filter((k) => k !== kind.key) : [...kinds, kind.key])}
+                className={`rounded-xl border px-3.5 py-2 font-semibold transition-colors ${
+                  on ? "border-ink-900 bg-ink-900 text-champagne" : "border-line bg-paper text-ink-700 hover:bg-white"
+                }`}
+              >
+                {kind.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="flex justify-end gap-2 pt-1">
+        <Button variant="ghost" onClick={onClose}>
+          ביטול
+        </Button>
+        <Button disabled={busy || !month || !kinds.length} onClick={run}>
           הרץ עכשיו
         </Button>
       </div>
