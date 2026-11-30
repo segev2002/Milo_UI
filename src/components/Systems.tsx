@@ -7,6 +7,7 @@ import {
   chooseSystems,
   connectSystem,
   setKeyCreatedOn,
+  saveSurenseWebhookSecret,
   getSystems,
   googleConnectUrl,
   googleTest,
@@ -119,7 +120,7 @@ export function Systems() {
                   ? "עדכון מפתחות"
                   : "חיבור"
             }
-            disabled={s.available && !state.can_write}
+            disabled={s.available && !state.can_write && s.id !== "surense"}
             onAction={() => (s.available ? setOpen(s.id) : void setChosen(s.id, !s.chosen))}
           />
         ))}
@@ -147,6 +148,9 @@ export function Systems() {
       {system && (
         <KeysWindow
           system={system}
+          canWrite={state.can_write}
+          webhook={system.id === "surense" ? state.surense_webhook : undefined}
+          onWebhookSaved={() => void load()}
           onClose={() => setOpen(null)}
           onSaved={() => {
             setOpen(null);
@@ -167,6 +171,99 @@ function statusOf(s: SystemStatus): ReactNode {
   if (!s.expires_at) return "מחובר ✓";
   const days = Math.round((new Date(s.expires_at).getTime() - Date.now()) / 86_400_000);
   return `מחובר ✓ · המפתח פג בעוד ${days} ימים`;
+}
+
+/** Surense's webhook — what Milo needs to send its WhatsApp notifications: this agency's endpoint,
+    pasted in Surense, and the signing secret Surense shows for it, saved here. The first event that
+    arrives proves the pair works. */
+function WebhookSection({
+  webhook,
+  canWrite,
+  onSaved,
+}: {
+  webhook: NonNullable<SystemsState["surense_webhook"]>;
+  /** False on dev for a real agency: shown, not saved. */
+  canWrite: boolean;
+  onSaved: () => void;
+}) {
+  const [secret, setSecret] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      await saveSurenseWebhookSecret(secret.trim());
+      setSecret("");
+      setSaved(true);
+      onSaved();
+    } catch (exc) {
+      setError(exc instanceof ApiError ? exc.message : "השמירה נכשלה.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4 border-t border-line pt-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-display text-lg font-semibold text-ink-900">Webhook</h3>
+        <Connected on={webhook.receiving}>
+          {webhook.receiving ? "מקבל עדכונים" : webhook.secret || saved ? "ממתין לאירוע ראשון" : "לא מוגדר"}
+        </Connected>
+      </div>
+      <a
+        href={BRAND.surense.keys}
+        target="_blank"
+        rel="noreferrer"
+        className="flex items-center gap-3 rounded-xl border border-line bg-paper px-4 py-3.5 transition-colors hover:border-ink-500 hover:bg-white"
+      >
+        <span className="h-9 w-9 shrink-0">{img("surense")}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-ink-900">איפה יוצרים את ה-Webhook</span>
+          <span className="block text-sm text-muted">ההגדרות של Surense ← API/Webhooks · נפתח בלשונית חדשה</span>
+        </span>
+        <LuExternalLink className="h-5 w-5 shrink-0 text-muted" />
+      </a>
+      <div>
+        <p className="block text-sm font-semibold text-ink-900">Endpoint URL</p>
+        <div className="mt-1.5 flex items-center gap-2">
+          <code dir="ltr" className="min-w-0 flex-1 truncate rounded-xl border border-line bg-paper px-3.5 py-2.5 text-sm text-body">
+            {webhook.url ?? "—"}
+          </code>
+          {webhook.url && <CopyButton text={webhook.url} />}
+        </div>
+      </div>
+      <div>
+        <label htmlFor="surense-webhook-secret" className="block text-sm font-semibold text-ink-900">
+          Signing secret
+        </label>
+        <div className="mt-1.5 flex items-center gap-2">
+          <input
+            id="surense-webhook-secret"
+            type="password"
+            autoComplete="off"
+            dir="ltr"
+            disabled={!canWrite}
+            placeholder={webhook.secret ? "••••••••" : "whsec_…"}
+            value={secret}
+            onChange={(event) => {
+              setSecret(event.target.value);
+              setSaved(false);
+            }}
+            className={`${INPUT.replace("mt-1.5 ", "")} flex-1`}
+          />
+          <Button disabled={!canWrite || busy || !secret.trim()} onClick={() => void save()}>
+            {busy ? "שומר…" : "שמירה"}
+          </Button>
+        </div>
+        {saved && <p className="mt-1.5 text-sm text-muted">נשמר ✓</p>}
+      </div>
+      {error && <p className={ERROR_BOX}>{error}</p>}
+    </div>
+  );
 }
 
 /** Every connection's window (and the playbook's): one size, one type scale, a logo beside the name. */
@@ -235,7 +332,22 @@ const KEY_DAYS = 180;
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** The system's keys: tried by the server, saved only if they work. */
-function KeysWindow({ system, onClose, onSaved }: { system: SystemStatus; onClose: () => void; onSaved: () => void }) {
+function KeysWindow({
+  system,
+  canWrite,
+  webhook,
+  onClose,
+  onSaved,
+  onWebhookSaved,
+}: {
+  system: SystemStatus;
+  /** False on dev for a real agency: everything is shown, nothing is saved. */
+  canWrite: boolean;
+  webhook?: SystemsState["surense_webhook"];
+  onClose: () => void;
+  onSaved: () => void;
+  onWebhookSaved: () => void;
+}) {
   const [values, setValues] = useState<Record<string, string>>({});
   // The key's day as saved (its expiry less 180 days), so it can be changed on its own.
   const [createdOn, setCreatedOn] = useState(() =>
@@ -302,6 +414,7 @@ function KeysWindow({ system, onClose, onSaved }: { system: SystemStatus; onClos
             type={HIDDEN.has(field) ? "password" : "text"}
             autoComplete="off"
             dir="ltr"
+            disabled={!canWrite}
             value={values[field] ?? ""}
             onChange={(event) => setValues({ ...values, [field]: event.target.value })}
             className={INPUT}
@@ -321,7 +434,7 @@ function KeysWindow({ system, onClose, onSaved }: { system: SystemStatus; onClos
           {/* Connected already: the day alone can be saved, the keys stay as they are. */}
           {system.connected && (
             <div className="mt-2 flex items-center gap-3">
-              <Button variant="ghost" disabled={busy || !createdOn} onClick={() => void saveDate()}>
+              <Button variant="ghost" disabled={!canWrite || busy || !createdOn} onClick={() => void saveDate()}>
                 שמירת התאריך בלבד
               </Button>
               {dateSaved && <span className="text-sm text-muted">התאריך נשמר ✓</span>}
@@ -336,12 +449,13 @@ function KeysWindow({ system, onClose, onSaved }: { system: SystemStatus; onClos
           ביטול
         </Button>
         <Button
-          disabled={busy || system.fields.some((f) => !(values[f] ?? "").trim())}
+          disabled={!canWrite || busy || system.fields.some((f) => !(values[f] ?? "").trim())}
           onClick={() => void save()}
         >
           {busy ? "בודק…" : "בדיקה ושמירה"}
         </Button>
       </div>
+      {webhook && <WebhookSection webhook={webhook} canWrite={canWrite} onSaved={onWebhookSaved} />}
     </Window>
   );
 }

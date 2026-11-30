@@ -108,6 +108,8 @@ export interface SystemsState {
   /** False on dev for a real agency: its keys are shared with production. */
   can_write: boolean;
   systems: SystemStatus[];
+  /** Surense events: the endpoint to paste in Surense, its signing secret saved, an event arrived. */
+  surense_webhook?: { url: string | null; secret: boolean; receiving: boolean };
   google: { connected: boolean; drive: boolean; calendar: boolean; gmail: boolean; account?: string };
 }
 
