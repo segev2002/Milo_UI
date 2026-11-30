@@ -252,6 +252,11 @@ export async function connectSystem(
   });
 }
 
+/** The signing secret of the agency's Surense webhook endpoint. */
+export async function saveSurenseWebhookSecret(secret: string): Promise<void> {
+  await request("/agent/systems/surense/webhook", { method: "PUT", body: JSON.stringify({ secret }) });
+}
+
 /** Google's consent page (Drive, Calendar, Gmail send); Google sends the browser back to /systems. */
 export async function googleConnectUrl(): Promise<string> {
   return (await request<{ url: string }>("/agent/google/connect")).url;
