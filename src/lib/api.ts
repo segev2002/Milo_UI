@@ -262,6 +262,10 @@ export async function googleConnectUrl(): Promise<string> {
   return (await request<{ url: string }>("/agent/google/connect")).url;
 }
 
+export async function googleMailConnectUrl(): Promise<string> {
+  return (await request<{ url: string }>("/agent/google/mail/connect")).url;
+}
+
 export async function googleTest(): Promise<{
   calendar: boolean;
   gmail: boolean;
