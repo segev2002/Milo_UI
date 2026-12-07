@@ -306,6 +306,11 @@ export async function listTasks(): Promise<Task[]> {
   return request<Task[]>("/agent/tasks");
 }
 
+/** Every done task, not only the board's recent ones. */
+export async function listDoneTasks(): Promise<Task[]> {
+  return request<Task[]>("/agent/tasks/done");
+}
+
 export async function createTask(task: {
   title: string;
   description?: string;
