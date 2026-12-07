@@ -110,7 +110,15 @@ export interface SystemsState {
   systems: SystemStatus[];
   /** Surense events: the endpoint to paste in Surense, its signing secret saved, an event arrived. */
   surense_webhook?: { url: string | null; secret: boolean; receiving: boolean };
-  google: { connected: boolean; drive: boolean; calendar: boolean; gmail: boolean; account?: string };
+  google: {
+    connected: boolean;
+    drive: boolean;
+    calendar: boolean;
+    gmail: boolean;
+    account?: string;
+    mail_read?: boolean;
+    mail_account?: string;
+  };
 }
 
 /** GET /auth/me, POST /auth/google — who the session cookie says this is. */

@@ -10,6 +10,7 @@ import {
   saveSurenseWebhookSecret,
   getSystems,
   googleConnectUrl,
+  googleMailConnectUrl,
   googleTest,
   whatsappCode,
 } from "../lib/api";
@@ -68,7 +69,9 @@ export function Systems() {
   const [error, setError] = useState<string | null>(null);
   //: Which card's window is open: a system id, "google" or "whatsapp".
   const [open, setOpen] = useState<string | null>(null);
-  const googleBack = new URLSearchParams(window.location.search).get("google") === "connected";
+  const googleBack = ["connected", "mail_connected"].includes(
+    new URLSearchParams(window.location.search).get("google") ?? "",
+  );
 
   const load = () =>
     getSystems()
@@ -464,18 +467,18 @@ function KeysWindow({
 const GOOGLE_SERVICES: { key: "drive" | "calendar" | "gmail"; name: string; what: string; logo: ReactNode }[] = [
   { key: "drive", name: "Google Drive", what: "ניתוחי התיק שמילו יוצר", logo: <SiGoogledrive className="h-7 w-7 text-[#1a73e8]" /> },
   { key: "calendar", name: "יומן Google", what: "הפגישות של היום, זמנים פנויים וקביעת פגישות", logo: <SiGooglecalendar className="h-7 w-7 text-[#4285f4]" /> },
-  { key: "gmail", name: "Gmail", what: "שליחת מיילים בשם הסוכנות, ומיילים שלא נקראו בתדריך הבוקר", logo: <SiGmail className="h-7 w-7 text-[#ea4335]" /> },
+  { key: "gmail", name: "Gmail", what: "שליחת מיילים בשם הסוכנות", logo: <SiGmail className="h-7 w-7 text-[#ea4335]" /> },
 ];
 
 function GoogleWindow({ google, onClose }: { google: SystemsState["google"]; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  async function connect() {
+  async function connect(mail = false) {
     setBusy(true);
     setMessage(null);
     try {
-      window.location.href = await googleConnectUrl();
+      window.location.href = await (mail ? googleMailConnectUrl() : googleConnectUrl());
     } catch (exc) {
       setMessage(exc instanceof ApiError ? exc.message : "החיבור נכשל.");
       setBusy(false);
@@ -525,6 +528,24 @@ function GoogleWindow({ google, onClose }: { google: SystemsState["google"]; onC
             </li>
           );
         })}
+        <li className="flex items-center gap-3 px-4 py-3">
+          <span className="shrink-0">
+            <SiGmail className="h-7 w-7 text-[#ea4335]" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold text-ink-900">מיילים מחברות הביטוח</span>
+            <span className="block text-sm text-muted" dir={google.mail_account ? "ltr" : undefined}>
+              {google.mail_account || "אישורי פוליסה ← פעילות בשורנס"}
+            </span>
+          </span>
+          {google.mail_read ? (
+            <Connected on>מחובר</Connected>
+          ) : (
+            <Button variant="ghost" disabled={busy} onClick={() => void connect(true)}>
+              חיבור
+            </Button>
+          )}
+        </li>
       </ul>
       {message && <p className="rounded-xl bg-paper px-4 py-3 text-sm text-body">{message}</p>}
       <div className="flex flex-wrap justify-end gap-2 pt-1">

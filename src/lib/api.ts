@@ -262,6 +262,10 @@ export async function googleConnectUrl(): Promise<string> {
   return (await request<{ url: string }>("/agent/google/connect")).url;
 }
 
+export async function googleMailConnectUrl(): Promise<string> {
+  return (await request<{ url: string }>("/agent/google/mail/connect")).url;
+}
+
 export async function googleTest(): Promise<{
   calendar: boolean;
   gmail: boolean;
@@ -300,6 +304,11 @@ export async function setKeyExpiry(agencyId: number, keyName: string, expiresAt:
 
 export async function listTasks(): Promise<Task[]> {
   return request<Task[]>("/agent/tasks");
+}
+
+/** Every done task, not only the board's recent ones. */
+export async function listDoneTasks(): Promise<Task[]> {
+  return request<Task[]>("/agent/tasks/done");
 }
 
 export async function createTask(task: {

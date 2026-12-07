@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ApiError, createTask, deleteTask, listPeople, listTasks, updateTask, uploadTaskFile } from "../lib/api";
+import { ApiError, createTask, deleteTask, listDoneTasks, listPeople, listTasks, updateTask, uploadTaskFile } from "../lib/api";
 import { useCached } from "../lib/cache";
 import type { Identity, Person, Task, TaskPriority, TaskStatus } from "../types";
-import { LuCalendarClock, LuCalendarDays, LuPlus, LuRefreshCw, LuSearch, LuTrash2, LuX } from "react-icons/lu";
+import { LuCalendarClock, LuCalendarDays, LuListChecks, LuPlus, LuRefreshCw, LuSearch, LuTrash2, LuX } from "react-icons/lu";
 import { FileText } from "lucide-react";
 import { dragAs, dueLabel, FilePreview, TaskDetails, type PreviewFile } from "./TaskDetails";
 import { Button, DateField, FIELD, Select, Tag, when } from "./ui";
@@ -50,6 +50,9 @@ export function Tasks({ me }: { me: Identity }) {
   const [creating, setCreating] = useState<"task" | "claim" | null>(null);
   //: "משימות עתידיות": tasks set for a later day, off the board until it comes.
   const [showFuture, setShowFuture] = useState(false);
+  //: "כל המשימות שבוצעו": every done task, loaded when the popup opens.
+  const [allDone, setAllDone] = useState<Task[] | null>(null);
+  const [showDone, setShowDone] = useState(false);
   const [dragOver, setDragOver] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -110,7 +113,24 @@ export function Tasks({ me }: { me: Identity }) {
       .filter((e): e is string => !!e && e !== me.email && !people.some((p) => p.email === e))
       .map((e) => ({ value: e, label: personName(people, e) })),
   ];
-  const open = tasks?.find((t) => t.id === openId) ?? null;
+  const done = (allDone ?? []).filter(
+    (t) =>
+      (!assignee || t.assignee === assignee) &&
+      (!priority || (t.priority ?? "normal") === priority) &&
+      (!q || taskTitle(t).toLowerCase().includes(q) || (t.name ?? "").toLowerCase().includes(q)),
+  );
+  const open = tasks?.find((t) => t.id === openId) ?? allDone?.find((t) => t.id === openId) ?? null;
+
+  async function openDone() {
+    setShowDone(true);
+    setAllDone(null);
+    try {
+      setAllDone(await listDoneTasks());
+    } catch (exc) {
+      setShowDone(false);
+      setError(exc instanceof ApiError ? exc.message : "לא הצלחתי לטעון את המשימות שבוצעו.");
+    }
+  }
 
   return (
     // Columns follow the board's own width, so collapsing the sidebar makes room for more.
@@ -145,6 +165,10 @@ export function Tasks({ me }: { me: Identity }) {
             className="py-1.5 text-xs font-medium"
           />
         </div>
+        <Button variant="ghost" onClick={() => void openDone()}>
+          <LuListChecks className="h-4 w-4" />
+          כל המשימות שבוצעו
+        </Button>
         <label className="relative w-full max-w-xs">
           <LuSearch className="pointer-events-none absolute inset-y-0 right-3 z-10 my-auto h-4 w-4 text-muted" aria-hidden />
           <input
@@ -272,13 +296,59 @@ export function Tasks({ me }: { me: Identity }) {
         </Modal>
       )}
 
+      {showDone && (
+        <Modal onClose={() => setShowDone(false)} size="lg">
+          <div className="space-y-4 p-5 sm:p-8">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="flex items-center gap-2 font-display text-2xl font-semibold text-ink-900">
+                כל המשימות שבוצעו
+                {allDone && (
+                  <span className="rounded-full bg-paper px-2 py-0.5 text-sm font-medium text-muted">{done.length}</span>
+                )}
+              </h2>
+              <button onClick={() => setShowDone(false)} aria-label="סגירה" className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-ink-900">
+                <LuX className="h-5 w-5" />
+              </button>
+            </div>
+            {allDone === null ? (
+              <p className="py-8 text-center text-sm text-muted">טוען…</p>
+            ) : done.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted">אין משימות שבוצעו.</p>
+            ) : (
+              <ul className="space-y-2">
+                {done.map((task) => (
+                  <li key={task.id}>
+                    <TaskCard
+                      task={task}
+                      people={people}
+                      me={me}
+                      onDeleted={() => {
+                        removed(task.id);
+                        setAllDone((prev) => prev?.filter((t) => t.id !== task.id) ?? null);
+                      }}
+                      // The task opens over the popup, so Esc returns to the list.
+                      onOpen={() => setOpenId(task.id)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Modal>
+      )}
+
       {open && (
         <TaskDetails
           key={open.id}
           task={open}
           people={people}
           me={me}
-          onChange={replace}
+          onChange={(task) => {
+            // A task older than the board's window lives only in the done list; reopened, it joins the board.
+            setTasks((prev) => (prev && !prev.some((t) => t.id === task.id) ? [task, ...prev] : prev));
+            replace(task);
+            setAllDone((prev) => prev?.map((t) => (t.id === task.id ? task : t)) ?? null);
+          }}
           onClose={() => setOpenId(null)}
         />
       )}
