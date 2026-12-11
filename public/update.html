@@ -1,0 +1,98 @@
+<!doctype html>
+<!-- The details form a client opens from the inactive-clients email (Milo_Agent:
+     uc08_inactive_clients). No sign-in: the link's token (?t=) is signed for the
+     client, and goes back with the answers to POST /agent/client-update. -->
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>עדכון פרטים</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px 12px; background: #fbf8f2; color: #12261f; font-family: Arial, Helvetica, sans-serif; }
+    .card { max-width: 520px; margin: 0 auto; background: #fff; border: 1px solid #e8cfa4; border-radius: 20px; padding: 28px 28px 32px; }
+    .logo { display: block; width: 220px; max-width: 70%; margin: 0 auto 20px; }
+    h1 { margin: 0 0 6px; font-size: 22px; color: #0b3f8c; }
+    p { margin: 0 0 20px; line-height: 1.7; }
+    label { display: block; margin: 0 0 6px; font-weight: bold; font-size: 15px; }
+    input[type=text], input[type=number], select { width: 100%; margin: 0 0 18px; padding: 12px 14px; font: inherit; border: 1px solid #d9c7a5; border-radius: 12px; background: #fffdf9; text-align: right; }
+    .check { display: flex; align-items: center; gap: 10px; margin: 0 0 18px; font-weight: bold; }
+    .check input { width: 20px; height: 20px; }
+    button { width: 100%; padding: 14px; font: inherit; font-weight: bold; color: #fff; background: #0b3f8c; border: 0; border-radius: 12px; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: default; }
+    .error { color: #b42318; margin: 14px 0 0; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <img class="logo" src="/sigal-logo.png" alt="">
+    <form id="form">
+      <h1 id="hello">עדכון פרטים</h1>
+      <p>נשמח שתעדכנו אותנו בפרטים הבאים, כדי שנבחן יחד אם נדרשות התאמות בתוכניות שלכם.</p>
+      <label for="employer">אני שכיר בחברת</label>
+      <input id="employer" type="text" maxlength="100">
+      <label for="salary">שכרי ברוטו</label>
+      <input id="salary" type="text" inputmode="numeric" maxlength="50">
+      <div class="check"><input id="self_employed" type="checkbox"><label for="self_employed" style="margin:0">אני עצמאי</label></div>
+      <label for="family_status">מצבי המשפחתי</label>
+      <select id="family_status">
+        <option value=""></option>
+        <option>רווק/ה</option>
+        <option>נשוי/אה</option>
+        <option>גרוש/ה</option>
+        <option>אלמן/ה</option>
+      </select>
+      <label for="children">מס' ילדים</label>
+      <input id="children" type="number" min="0" max="20" inputmode="numeric">
+      <button id="send" type="submit">שליחה</button>
+      <div id="error" class="error" hidden></div>
+    </form>
+    <div id="done" hidden>
+      <h1>תודה!</h1>
+      <p>הפרטים התקבלו. לאחר עיבוד הנתונים ניצור עמך קשר להמשך טיפול.</p>
+    </div>
+  </main>
+  <script>
+    const token = new URLSearchParams(location.search).get("t") || "";
+    const $ = (id) => document.getElementById(id);
+    // The client's first name, from the token's (readable) payload — only for the greeting.
+    try {
+      const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      const bytes = Uint8Array.from(atob(part), (c) => c.charCodeAt(0));
+      const name = JSON.parse(new TextDecoder().decode(bytes)).fn;
+      if (name) $("hello").textContent = `${name}, עדכון פרטים`;
+    } catch {}
+    $("form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      $("send").disabled = true;
+      $("error").hidden = true;
+      try {
+        const response = await fetch("/agent/client-update", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            token,
+            employer: $("employer").value,
+            salary: $("salary").value,
+            self_employed: $("self_employed").checked,
+            family_status: $("family_status").value,
+            children: $("children").value,
+          }),
+        });
+        if (!response.ok) {
+          const detail = (await response.json().catch(() => ({}))).detail;
+          throw new Error(typeof detail === "string" ? detail : "השליחה נכשלה. נסו שוב בעוד כמה דקות.");
+        }
+        $("form").hidden = true;
+        $("done").hidden = false;
+      } catch (exc) {
+        $("error").textContent = exc.message;
+        $("error").hidden = false;
+        $("send").disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
