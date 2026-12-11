@@ -43,7 +43,7 @@ export const SCENARIOS: ScenarioMeta[] = [
     intent: "inactive_clients",
     scenario: 8,
     name: "לקוחות לא פעילים",
-    what: "ללא שיחה, או ללא פעולה, ב-24 חודשים — שני הצירים נמדדים בנפרד.",
+    what: "ללא פעולה בתיק בין שנתיים לשלוש שנים, עם אפשרות לשלוח להם מייל.",
     cadence: "שבועי",
     needsClient: false,
     prompt: "אילו לקוחות לא פעילים?",
