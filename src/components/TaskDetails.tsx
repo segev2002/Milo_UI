@@ -164,6 +164,7 @@ export function TaskDetails({
               {task.link_label || "פתח קישור"}
             </a>
           )}
+          <SurenseCompare task={task} />
           {task.summary && (
             <Section title="הסיכום של מילו">
               <p className="text-sm leading-relaxed text-ink-900">{task.summary}</p>
@@ -297,7 +298,7 @@ export function TaskDetails({
 
           <Section title="היסטוריה">
             <ul className="space-y-1.5">
-              {[...task.events].reverse().slice(0, allHistory ? undefined : HISTORY_LINES).map((event, i) => (
+              {[...task.events].filter((e) => e.type !== "surense_compare").reverse().slice(0, allHistory ? undefined : HISTORY_LINES).map((event, i) => (
                 // A note keeps its lines (Milo's comparison with the Surense file).
                 <li key={i} className="whitespace-pre-line text-xs text-muted">
                   <span className="font-medium text-ink-900">{personName(people, event.by)}</span>{" "}
@@ -602,12 +603,78 @@ function describe(event: Task["events"][number], people: Person[]): string {
       return event.text ?? "עדכון מ-PolyWizz";
     case "note":
       return event.text ?? "";
+    case "surense_compare":
+      return "השווה את הפרטים מול שורנס";
   }
 }
 
 /** "יום ב׳, 30 בנוב׳" — a task's due day as the console shows it. */
 export function dueLabel(date: string): string {
   return new Date(`${date}T00:00`).toLocaleDateString("he-IL", { weekday: "short", day: "numeric", month: "short" });
+}
+
+/** Milo's card on a client-details task: the Surense file against the client's
+    answers, and what to do (Milo_Agent client_update_router.compare). */
+function SurenseCompare({ task }: { task: Task }) {
+  const event = [...task.events].reverse().find((e) => e.type === "surense_compare");
+  if (!event?.text) return null;
+  let data: { rows?: { label: string; surense: string; client: string; changed: boolean }[]; todo?: string[]; error?: string };
+  try {
+    data = JSON.parse(event.text);
+  } catch {
+    return null;
+  }
+  const changed = data.rows?.filter((r) => r.changed).length ?? 0;
+  return (
+    <section aria-label="ההשוואה של מילו מול שורנס" className="rounded-xl border border-milo bg-milo/15 p-5 shadow-sm">
+      <div className="flex items-start gap-3">
+        <img src="/milo.png" alt="מילו" className="h-10 w-10 shrink-0 rounded-xl bg-champagne object-cover" />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-base font-bold text-ink-900">
+            {data.error ? "לא הצלחתי להשוות מול שורנס" : changed ? "הלקוח עדכן פרטים – יש שינויים" : "אין שינויים מול שורנס"}
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            {data.error ?? "השוויתי את מה שהלקוח מילא בטופס מול התיק שלו בשורנס."}
+          </p>
+        </div>
+      </div>
+      {data.rows && (
+        <div className="mt-4 overflow-hidden rounded-xl border border-milo/30 bg-white">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-paper text-right text-xs text-muted">
+                <th className="px-3 py-2 font-semibold"></th>
+                <th className="px-3 py-2 font-semibold">בשורנס</th>
+                <th className="px-3 py-2 font-semibold">הלקוח עדכן</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((r) => (
+                <tr key={r.label} className={`border-t border-line ${r.changed ? "bg-milo/10" : ""}`}>
+                  <td className="px-3 py-2 font-semibold text-ink-900">{r.label}</td>
+                  <td className="px-3 py-2 text-muted">{r.surense}</td>
+                  <td className={`px-3 py-2 ${r.changed ? "font-bold text-ink-900" : "text-muted"}`}>
+                    {r.client}
+                    {r.changed && <span className="mr-2 rounded-md bg-milo px-1.5 py-0.5 text-[0.7rem] font-semibold text-white">שינוי</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {!!data.todo?.length && (
+        <div className="mt-4">
+          <p className="text-sm font-bold text-ink-900">מה מילו ממליץ לעשות</p>
+          <ul className="mt-1.5 space-y-1 text-sm text-ink-900">
+            {data.todo.map((t) => (
+              <li key={t}>• {t}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
