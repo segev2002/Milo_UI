@@ -57,6 +57,12 @@
   <script>
     const token = new URLSearchParams(location.search).get("t") || "";
     const $ = (id) => document.getElementById(id);
+    // No token (a link cut short): retrying will not help, so say so at once.
+    if (!token) {
+      $("error").textContent = "הקישור לא תקין. אפשר להשיב למייל שקיבלתם.";
+      $("error").hidden = false;
+      $("send").disabled = true;
+    }
     // The client's first name, from the token's (readable) payload — only for the greeting.
     try {
       const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
