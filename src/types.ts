@@ -210,7 +210,7 @@ export interface Task {
   /** Files console users attached; `key` opens via /agent/tasks/media. */
   files: { key: string; name: string; by: string; at: string }[];
   /** The card's history, oldest first. */
-  events: { type: "created" | "status" | "assignee" | "file" | "file_rename" | "file_delete" | "due" | "priority" | "email" | "meeting" | "polywizz"; text: string | null; by: string; at: string }[];
+  events: { type: "created" | "status" | "assignee" | "file" | "file_rename" | "file_delete" | "due" | "priority" | "email" | "meeting" | "polywizz" | "note"; text: string | null; by: string; at: string }[];
   /** The day the task is scheduled for ("YYYY-MM-DD"). A later day than today: a future task. */
   due_date?: string | null;
   /** רגיל / חשוב / דחוף. */

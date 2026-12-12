@@ -402,6 +402,8 @@ export const MILO = "milo";
 
 export function sourceLabel(task: Task): string {
   if (task.team) return TEAM_LABEL[task.team];
+  // The details form from the inactive-clients email (Milo_Agent client_update_router.TITLE).
+  if (task.created_by === MILO && task.title?.startsWith("עדכון פרטים מלקוח")) return "מילו · טופס לקוח";
   if (task.created_by === MILO) return "מילו · שיחה";
   if (task.kind === "clients") return "מילו · לקוח";
   if (task.kind === "new_clients") return "מילו · לקוח חדש";

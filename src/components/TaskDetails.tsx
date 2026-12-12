@@ -298,7 +298,8 @@ export function TaskDetails({
           <Section title="היסטוריה">
             <ul className="space-y-1.5">
               {[...task.events].reverse().slice(0, allHistory ? undefined : HISTORY_LINES).map((event, i) => (
-                <li key={i} className="text-xs text-muted">
+                // A note keeps its lines (Milo's comparison with the Surense file).
+                <li key={i} className="whitespace-pre-line text-xs text-muted">
                   <span className="font-medium text-ink-900">{personName(people, event.by)}</span>{" "}
                   {describe(event, people)} · {when(event.at)}
                 </li>
@@ -599,6 +600,8 @@ function describe(event: Task["events"][number], people: Person[]): string {
       return `פתח/ה פגישה ביומן: ${event.text}`;
     case "polywizz":
       return event.text ?? "עדכון מ-PolyWizz";
+    case "note":
+      return event.text ?? "";
   }
 }
 
