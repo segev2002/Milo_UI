@@ -413,7 +413,7 @@ export interface Confirm {
   label: string;
   prompt: string;
   intent: Intent;
-  client_crm_id: string;
+  client_crm_id: string | null;
 }
 
 export type TurnData = ClientDossier | WhatsAppConversation | Confirm;

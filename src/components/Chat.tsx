@@ -324,6 +324,8 @@ function Bubble({
             ) : message.data?.kind === "whatsapp_conversation" && message.data.messages.length ? (
               <ChatBubbles chat={message.data.messages} />
             ) : message.data?.kind === "confirm" ? (
+              <>
+              {message.report && <ReportView report={message.report} />}
               <Button
                 disabled={busy}
                 onClick={() =>
@@ -336,6 +338,7 @@ function Bubble({
               >
                 {message.data.label}
               </Button>
+              </>
             ) : (
               message.report && <ReportView report={message.report} />
             )}

@@ -56,7 +56,24 @@ export function ReportView({ report }: { report: Report }) {
                                 c === 0 ? "font-medium text-ink-900" : "text-body"
                               }`}
                             >
-                              {cell ? <InsurerName name={cell} /> : "—"}
+                              {/* A link (e.g. the client's file in Surense) is a button. */}
+                              {cell.startsWith("https://") ? (
+                                <a
+                                  href={cell}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-line px-2.5 py-1 text-xs font-semibold text-ink-900 hover:bg-paper"
+                                >
+                                  {cell.startsWith("https://app.surense.com/") && (
+                                    <img src="/systems/surense.png" alt="" className="h-3.5 w-3.5 object-contain" />
+                                  )}
+                                  לתיק ←
+                                </a>
+                              ) : cell ? (
+                                <InsurerName name={cell} />
+                              ) : (
+                                "—"
+                              )}
                             </td>
                           ))}
                         </tr>
