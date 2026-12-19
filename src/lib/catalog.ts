@@ -15,20 +15,12 @@ export interface ScenarioMeta {
   providerChoice?: boolean;
   /** Asks for a month and policy kinds (the renewals search). */
   monthInput?: boolean;
+  /** Asks for the client fields to filter on (the client report). */
+  filterInput?: boolean;
 }
 
 /** Mirrors agent-spec.md's ten scenarios plus the conversational extras. */
 export const SCENARIOS: ScenarioMeta[] = [
-  {
-    intent: "missing_products",
-    scenario: 1,
-    name: "מוצרים חסרים",
-    what: "לקוחות ללא פנסיה, קופת גמל או תוכנית חיסכון — מה חסר, לקוח לקוח.",
-    cadence: "שבועי · לפי בקשה",
-    needsClient: false,
-    prompt: "מי חסרים מוצרים?",
-    audience: "sigal",
-  },
   {
     intent: "birthdays",
     scenario: 2,
@@ -50,24 +42,15 @@ export const SCENARIOS: ScenarioMeta[] = [
     audience: "sigal",
   },
   {
-    intent: "client_overview",
+    intent: "client_search",
     scenario: null,
     name: "סקירת לקוח",
-    what: "מוצרים, פוליסות, פרטי קשר, ומה חסר בתיק.",
+    what: "כל הלקוחות לפי מצב תעסוקתי, גיל, קטין, מין, מצב משפחתי וקופת חולים — טבלה עם כפתור לתיק בשורנס ולוואטסאפ.",
     cadence: "לפי בקשה",
     needsClient: true,
-    prompt: "מה יש לה?",
+    prompt: "תייצא לי דוח עם:",
     audience: "sigal",
-  },
-  {
-    intent: "process_status",
-    scenario: null,
-    name: "סטטוס תהליך",
-    what: "היכן עומדת בדיקת התיק, ועל מה היא ממתינה.",
-    cadence: "לפי בקשה",
-    needsClient: true,
-    prompt: "האם הוא חתם?",
-    audience: "sigal",
+    filterInput: true,
   },
   {
     intent: "whatsapp_conversation",
@@ -78,16 +61,6 @@ export const SCENARIOS: ScenarioMeta[] = [
     needsClient: true,
     phoneInput: true,
     prompt: "הראה לי את השיחה עם",
-    audience: "sigal",
-  },
-  {
-    intent: "open_tasks",
-    scenario: null,
-    name: "משימות פתוחות",
-    what: "כל המשימות שעוד לא בוצעו, לפי עמודה: חדשות, תביעות, בתהליך.",
-    cadence: "לפי בקשה",
-    needsClient: false,
-    prompt: "מה המשימות הפתוחות?",
     audience: "sigal",
   },
   {
@@ -126,6 +99,11 @@ export const SCENARIOS: ScenarioMeta[] = [
 ];
 
 export const INTENT_LABELS: Record<string, string> = {
+  // Off the actions page, but Milo still answers them in chat.
+  missing_products: "מוצרים חסרים",
+  client_overview: "סקירת לקוח",
+  process_status: "סטטוס תהליך",
+  open_tasks: "משימות פתוחות",
   ...Object.fromEntries(SCENARIOS.map((s) => [s.intent, s.name])),
   restart: "התחלת שיחה מחדש",
   help: "עזרה",

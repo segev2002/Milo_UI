@@ -1,4 +1,5 @@
 import type { Report } from "../types";
+import { SiWhatsapp } from "react-icons/si";
 import { InsurerName, StatusPill } from "./ui";
 
 export function ReportView({ report }: { report: Report }) {
@@ -67,7 +68,14 @@ export function ReportView({ report }: { report: Report }) {
                                   {cell.startsWith("https://app.surense.com/") && (
                                     <img src="/systems/surense.png" alt="" className="h-3.5 w-3.5 object-contain" />
                                   )}
-                                  לתיק ←
+                                  {cell.startsWith("https://wa.me/") ? (
+                                    <>
+                                      <SiWhatsapp aria-hidden className="h-3.5 w-3.5 text-[#25d366]" />
+                                      וואטסאפ
+                                    </>
+                                  ) : (
+                                    "לתיק ←"
+                                  )}
                                 </a>
                               ) : cell ? (
                                 <InsurerName name={cell} />
