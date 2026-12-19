@@ -25,6 +25,7 @@ const LOOK: Record<string, { icon: ReactNode; color: string }> = {
   birthdays: { icon: <LuCake className="h-full w-full text-[#c2410c]" />, color: "linear-gradient(135deg, #d97706, #9a3412)" },
   inactive_clients: { icon: <LuUserX className="h-full w-full text-[#475569]" />, color: "linear-gradient(135deg, #475569, #1e293b)" },
   client_overview: { icon: <LuUserSearch className="h-full w-full text-[#1d4ed8]" />, color: "linear-gradient(135deg, #2563eb, #1e3a8a)" },
+  client_search: { icon: <LuUserSearch className="h-full w-full text-[#1d4ed8]" />, color: "linear-gradient(135deg, #2563eb, #1e3a8a)" },
   process_status: { icon: <LuListChecks className="h-full w-full text-[#0e7490]" />, color: "linear-gradient(135deg, #0891b2, #155e75)" },
   whatsapp_conversation: { icon: <SiWhatsapp className="h-full w-full text-[#25d366]" />, color: "linear-gradient(135deg, #25d366, #128c7e)" },
   open_tasks: { icon: <LuClipboardList className="h-full w-full text-[#6d28d9]" />, color: "linear-gradient(135deg, #7c3aed, #4c1d95)" },
@@ -66,7 +67,9 @@ export function Playbook({
               actionText={
                 scenario.monthInput
                   ? "בחירת חודש והרצה"
-                  : scenario.needsClient
+                  : scenario.filterInput
+                    ? "בחירת סינון והרצה"
+                    : scenario.needsClient
                     ? scenario.phoneInput
                       ? "הרץ עם טלפון"
                       : "בחירת לקוח והרצה"
@@ -92,7 +95,18 @@ export function Playbook({
           }}
         />
       )}
-      {open && !open.monthInput && (
+      {open?.filterInput && (
+        <FilterWindow
+          scenario={open}
+          busy={busy}
+          onClose={() => setOpen(null)}
+          onRun={(prompt, request) => {
+            setOpen(null);
+            onRun(prompt, request);
+          }}
+        />
+      )}
+      {open && !open.monthInput && !open.filterInput && (
         <ClientWindow
           scenario={open}
           busy={busy}
@@ -280,6 +294,174 @@ function RenewalsWindow({
           ביטול
         </Button>
         <Button disabled={busy || !month || !kinds.length} onClick={run}>
+          הרץ עכשיו
+        </Button>
+      </div>
+    </Window>
+  );
+}
+
+/** The client report's fields: Surense's own codes (`employmentStatus`, `gender`,
+ *  `maritalStatus`, `kupatHolim`), and the label the agent sees. */
+const FILTERS: { key: string; title: string; options: [string, string][] }[] = [
+  {
+    key: "employment_status",
+    title: "מצב תעסוקתי",
+    options: [
+      ["1", "שכיר/ה"],
+      ["2", "עצמאי/ת"],
+      ["3", "שכיר/ה ועצמאי/ת"],
+      ["4", "שכיר/ה בעל/ת שליטה"],
+      ["6", "שכיר/ה בעל/ת שליטה ועצמאי/ת"],
+      ["5", "לא מועסק/ת"],
+      ["7", "פנסיונר/ית"],
+    ],
+  },
+  { key: "gender", title: "מין", options: [["2", "זכר"], ["3", "נקבה"]] },
+  {
+    key: "marital_status",
+    title: "מצב משפחתי",
+    options: [
+      ["1", "רווק/ה"],
+      ["2", "נשוי/אה"],
+      ["3", "גרוש/ה"],
+      ["4", "אלמן/ה"],
+      ["5", "ידוע/ה בציבור"],
+    ],
+  },
+  {
+    key: "kupat_holim",
+    title: "קופת חולים",
+    options: [
+      ["1", "כללית"],
+      ["2", "מכבי"],
+      ["3", "מאוחדת"],
+      ["4", "לאומית"],
+      ["5", 'צה"לית'],
+    ],
+  },
+];
+
+/** One toggle in a filter group, in the renewals window's style. */
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`rounded-xl border px-3.5 py-2 font-semibold transition-colors ${
+        on ? "border-ink-900 bg-ink-900 text-champagne" : "border-line bg-paper text-ink-700 hover:bg-white"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** סקירת לקוח: the fields to filter on. Every field picked filters, and shows as a column. */
+function FilterWindow({
+  scenario,
+  busy,
+  onClose,
+  onRun,
+}: {
+  scenario: ScenarioMeta;
+  busy: boolean;
+  onClose: () => void;
+  onRun: (prompt: string, request: TurnRequest) => void;
+}) {
+  const [picked, setPicked] = useState<Record<string, string[]>>({});
+  const [ageFrom, setAgeFrom] = useState("");
+  const [ageTo, setAgeTo] = useState("");
+  const [minor, setMinor] = useState<boolean | null>(null);
+  const look = LOOK[scenario.intent] ?? FALLBACK;
+
+  //: "מגיל" must not be above "עד גיל" (equal is one age).
+  const ageInvalid = ageFrom !== "" && ageTo !== "" && Number(ageFrom) > Number(ageTo);
+  const age = ageFrom || ageTo ? { from: ageFrom ? Number(ageFrom) : null, to: ageTo ? Number(ageTo) : null } : null;
+  const ageText = ageFrom && ageTo ? `גיל ${ageFrom}–${ageTo}` : ageFrom ? `גיל ${ageFrom} ומעלה` : ageTo ? `גיל עד ${ageTo}` : "";
+  const labels = [
+    ...FILTERS.flatMap((f) => f.options.filter(([code]) => picked[f.key]?.includes(code)).map(([, label]) => label)),
+    ageText,
+    minor === null ? "" : minor ? "קטינים" : "לא קטינים",
+  ].filter(Boolean);
+
+  function toggle(key: string, code: string) {
+    const now = picked[key] ?? [];
+    setPicked({ ...picked, [key]: now.includes(code) ? now.filter((c) => c !== code) : [...now, code] });
+  }
+
+  function run() {
+    if (!labels.length || ageInvalid) return;
+    const parameters: Record<string, unknown> = Object.fromEntries(
+      Object.entries(picked).filter(([, codes]) => codes.length),
+    );
+    if (age) parameters.age = age;
+    if (minor !== null) parameters.minor = minor;
+    onRun(`${scenario.prompt} ${labels.join(", ")}`, { intent: scenario.intent, parameters });
+  }
+
+  return (
+    <Window title={scenario.name} logo={<span className="h-9 w-9">{look.icon}</span>} onClose={onClose}>
+      <p className="text-body">{scenario.what}</p>
+      {FILTERS.map((filter) => (
+        <div key={filter.key}>
+          <p className="text-sm font-semibold text-ink-900">{filter.title}</p>
+          <div className="mt-1.5 flex flex-wrap gap-2" role="group" aria-label={filter.title}>
+            {filter.options.map(([code, label]) => (
+              <Chip key={code} on={!!picked[filter.key]?.includes(code)} onClick={() => toggle(filter.key, code)}>
+                {label}
+              </Chip>
+            ))}
+          </div>
+        </div>
+      ))}
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <p className="text-sm font-semibold text-ink-900">גיל</p>
+          <div className="mt-1.5 flex items-center gap-2">
+            {[
+              ["מגיל", ageFrom, setAgeFrom],
+              ["עד גיל", ageTo, setAgeTo],
+            ].map(([label, value, set]) => (
+              <input
+                key={label as string}
+                type="number"
+                min={0}
+                max={120}
+                inputMode="numeric"
+                aria-label={label as string}
+                placeholder={label as string}
+                value={value as string}
+                onChange={(event) => (set as (v: string) => void)(event.target.value)}
+                aria-invalid={ageInvalid}
+                className={`w-full rounded-xl border ${ageInvalid ? "border-blocked" : "border-line"} bg-paper px-3 py-2 text-base text-body outline-none placeholder:text-muted/60 focus:border-ink-500 focus:bg-white`}
+              />
+            ))}
+          </div>
+          {ageInvalid && (
+            <p role="alert" className="mt-1 text-sm text-blocked">
+              "מגיל" צריך להיות קטן מ"עד גיל".
+            </p>
+          )}
+        </div>
+        <div>
+          <p className="text-sm font-semibold text-ink-900">קטין/ה</p>
+          <div className="mt-1.5 flex gap-2" role="group" aria-label="קטין/ה">
+            <Chip on={minor === true} onClick={() => setMinor(minor === true ? null : true)}>
+              כן
+            </Chip>
+            <Chip on={minor === false} onClick={() => setMinor(minor === false ? null : false)}>
+              לא
+            </Chip>
+          </div>
+        </div>
+      </div>
+      <div className="flex justify-end gap-2 pt-1">
+        <Button variant="ghost" onClick={onClose}>
+          ביטול
+        </Button>
+        <Button disabled={busy || !labels.length || ageInvalid} onClick={run}>
           הרץ עכשיו
         </Button>
       </div>

@@ -267,6 +267,7 @@ export type Intent =
   | "create_client"
   | "analyze_client"
   | "policy_renewals"
+  | "client_search"
   | "restart"
   | "help"
   | "unknown";
