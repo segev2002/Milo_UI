@@ -301,20 +301,18 @@ function RenewalsWindow({
   );
 }
 
-/** The client report's fields: Surense's own codes (`employmentStatus`, `gender`,
- *  `maritalStatus`, `kupatHolim`), and the label the agent sees. */
+/** The client report's fields and the label the agent sees. Gender and marital status
+ *  are Surense's own codes; employment is read from the clearing house's מעמד
+ *  (Milo_Agent client_search.py), so its keys are Milo's own. */
 const FILTERS: { key: string; title: string; options: [string, string][] }[] = [
   {
     key: "employment_status",
     title: "מצב תעסוקתי",
     options: [
-      ["1", "שכיר/ה"],
-      ["2", "עצמאי/ת"],
-      ["3", "שכיר/ה ועצמאי/ת"],
-      ["4", "שכיר/ה בעל/ת שליטה"],
-      ["6", "שכיר/ה בעל/ת שליטה ועצמאי/ת"],
-      ["5", "לא מועסק/ת"],
-      ["7", "פנסיונר/ית"],
+      ["employee", "שכיר/ה"],
+      ["self_employed", "עצמאי/ת"],
+      ["both", "שכיר/ה ועצמאי/ת"],
+      ["controlling", "בעל/ת שליטה"],
     ],
   },
   { key: "gender", title: "מין", options: [["2", "זכר"], ["3", "נקבה"]] },
@@ -327,17 +325,6 @@ const FILTERS: { key: string; title: string; options: [string, string][] }[] = [
       ["3", "גרוש/ה"],
       ["4", "אלמן/ה"],
       ["5", "ידוע/ה בציבור"],
-    ],
-  },
-  {
-    key: "kupat_holim",
-    title: "קופת חולים",
-    options: [
-      ["1", "כללית"],
-      ["2", "מכבי"],
-      ["3", "מאוחדת"],
-      ["4", "לאומית"],
-      ["5", 'צה"לית'],
     ],
   },
 ];
