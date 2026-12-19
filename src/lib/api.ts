@@ -377,6 +377,16 @@ export async function addTaskEvent(id: string, type: "email" | "meeting", text: 
   });
 }
 
+/** What "עדכן בשורנס" would change in the client's Surense file (a client-details task). */
+export async function surenseUpdatePreview(id: string): Promise<{ changes: { label: string; surense: string; client: string }[] }> {
+  return request(`/agent/tasks/${encodeURIComponent(id)}/surense-update`);
+}
+
+/** Writes the client's answers into their Surense file; the task comes back with it noted. */
+export async function surenseUpdate(id: string): Promise<Task> {
+  return request<Task>(`/agent/tasks/${encodeURIComponent(id)}/surense-update`, { method: "POST" });
+}
+
 export async function listPeople(): Promise<Person[]> {
   return request<Person[]>("/agent/tasks/people");
 }

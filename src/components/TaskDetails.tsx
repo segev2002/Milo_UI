@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { addTaskEvent, ApiError, deleteTaskFile, renameTaskFile, taskConversation, taskMediaPdfUrl, taskMediaUrl, updateTask, uploadTaskFile } from "../lib/api";
+import { addTaskEvent, ApiError, deleteTaskFile, surenseUpdate, surenseUpdatePreview, renameTaskFile, taskConversation, taskMediaPdfUrl, taskMediaUrl, updateTask, uploadTaskFile } from "../lib/api";
 import type { Identity, Person, Task, TaskChatMessage, TaskPriority, TaskStatus } from "../types";
 import { LuCalendarDays, LuCheck, LuChevronDown, LuDownload, LuExternalLink, LuFileText, LuMail, LuMessageCircle, LuPaperclip, LuPlus, LuSave, LuTrash2, LuX } from "react-icons/lu";
 import { FileText, Pencil } from "lucide-react";
@@ -164,7 +164,7 @@ export function TaskDetails({
               {task.link_label || "פתח קישור"}
             </a>
           )}
-          <SurenseCompare task={task} />
+          <SurenseCompare task={task} onChange={onChange} />
           {task.summary && (
             <Section title="הסיכום של מילו">
               <p className="text-sm leading-relaxed text-ink-900">{task.summary}</p>
@@ -605,6 +605,8 @@ function describe(event: Task["events"][number], people: Person[]): string {
       return event.text ?? "";
     case "surense_compare":
       return "השווה את הפרטים מול שורנס";
+    case "surense_updated":
+      return event.text ?? "עדכן/ה את הלקוח בשורנס";
   }
 }
 
@@ -615,9 +617,10 @@ export function dueLabel(date: string): string {
 
 /** Milo's card on a client-details task: the Surense file against the client's
     answers, and what to do (Milo_Agent client_update_router.compare). */
-function SurenseCompare({ task }: { task: Task }) {
+function SurenseCompare({ task, onChange }: { task: Task; onChange: (task: Task) => void }) {
   const event = [...task.events].reverse().find((e) => e.type === "surense_compare");
   if (!event?.text) return null;
+  const updated = [...task.events].reverse().find((e) => e.type === "surense_updated");
   let data: { rows?: { label: string; surense: string; client: string; changed: boolean }[]; todo?: string[]; error?: string };
   try {
     data = JSON.parse(event.text);
@@ -673,7 +676,70 @@ function SurenseCompare({ task }: { task: Task }) {
           </ul>
         </div>
       )}
+      <SurenseUpdate task={task} updated={updated} onChange={onChange} />
     </section>
+  );
+}
+
+/** "עדכן בשורנס": shows what would change in the client's Surense file, and writes
+    it only when the user approves (Milo_Agent client_update_router.surense_apply). */
+function SurenseUpdate({ task, updated, onChange }: { task: Task; updated?: Task["events"][number]; onChange: (task: Task) => void }) {
+  const [changes, setChanges] = useState<{ label: string; surense: string; client: string }[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(step: () => Promise<void>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await step();
+    } catch (exc) {
+      setError(exc instanceof Error ? exc.message : "הפעולה נכשלה.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const preview = () => run(async () => setChanges((await surenseUpdatePreview(task.id)).changes));
+  const apply = () =>
+    run(async () => {
+      onChange(await surenseUpdate(task.id));
+      setChanges(null);
+    });
+
+  return (
+    <div className="mt-4 border-t border-milo/30 pt-4">
+      {updated && !changes && (
+        <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-ink-900">
+          <LuCheck className="h-4 w-4 text-milo" /> עודכן בשורנס · {when(updated.at)}
+        </p>
+      )}
+      {changes === null ? (
+        <Button onClick={() => void preview()} disabled={busy}>
+          {busy ? "בודק מול שורנס…" : updated ? "בדוק שוב מול שורנס" : "עדכן בשורנס"}
+        </Button>
+      ) : changes.length === 0 ? (
+        <p className="text-sm text-muted">
+          שורנס כבר מעודכן – אין מה לשנות.{" "}
+          <button type="button" className="font-semibold text-ink-900 underline" onClick={() => setChanges(null)}>סגור</button>
+        </p>
+      ) : (
+        <div>
+          <p className="text-sm font-bold text-ink-900">מה יתעדכן בתיק בשורנס:</p>
+          <ul className="mt-1.5 space-y-1 text-sm text-ink-900">
+            {changes.map((c) => (
+              <li key={c.label}>
+                • <span className="font-semibold">{c.label}:</span> {c.surense} ← <span className="font-bold">{c.client}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 flex gap-2">
+            <Button onClick={() => void apply()} disabled={busy}>{busy ? "מעדכן…" : "אשר ועדכן בשורנס"}</Button>
+            <button type="button" disabled={busy} className="text-sm font-semibold text-muted hover:text-ink-900" onClick={() => setChanges(null)}>ביטול</button>
+          </div>
+        </div>
+      )}
+      {error && <p role="alert" className="mt-2 text-sm text-blocked">{error}</p>}
+    </div>
   );
 }
 
