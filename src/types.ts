@@ -415,6 +415,8 @@ export interface Confirm {
   prompt: string;
   intent: Intent;
   client_crm_id: string | null;
+  /** A second, lighter button beside it, e.g. the same email to the user alone first. */
+  test?: { label: string; prompt: string };
 }
 
 export type TurnData = ClientDossier | WhatsAppConversation | Confirm;
