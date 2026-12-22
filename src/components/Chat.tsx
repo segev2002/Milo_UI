@@ -326,6 +326,7 @@ function Bubble({
             ) : message.data?.kind === "confirm" ? (
               <>
               {message.report && <ReportView report={message.report} />}
+              <div className="flex flex-wrap gap-2">
               <Button
                 disabled={busy}
                 onClick={() =>
@@ -338,6 +339,23 @@ function Bubble({
               >
                 {message.data.label}
               </Button>
+              {message.data.test && (
+                <Button
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() =>
+                    message.data?.kind === "confirm" &&
+                    message.data.test &&
+                    onAsk(message.data.test.prompt, {
+                      intent: message.data.intent,
+                      client_crm_id: message.data.client_crm_id,
+                    })
+                  }
+                >
+                  {message.data.test.label}
+                </Button>
+              )}
+              </div>
               </>
             ) : (
               message.report && <ReportView report={message.report} />
