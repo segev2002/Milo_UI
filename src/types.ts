@@ -210,7 +210,7 @@ export interface Task {
   /** Files console users attached; `key` opens via /agent/tasks/media. */
   files: { key: string; name: string; by: string; at: string }[];
   /** The card's history, oldest first. */
-  events: { type: "created" | "status" | "assignee" | "file" | "file_rename" | "file_delete" | "due" | "priority" | "email" | "meeting" | "polywizz" | "note" | "surense_compare" | "surense_updated"; text: string | null; by: string; at: string }[];
+  events: { type: "created" | "status" | "assignee" | "file" | "file_rename" | "file_delete" | "due" | "priority" | "email" | "meeting" | "polywizz" | "note" | "surense_compare" | "surense_updated" | "notified"; text: string | null; by: string; at: string }[];
   /** The day the task is scheduled for ("YYYY-MM-DD"). A later day than today: a future task. */
   due_date?: string | null;
   /** רגיל / חשוב / דחוף. */
@@ -221,6 +221,20 @@ export interface Task {
   last_message_at: string;
   resolved_at: string | null;
   resolved_by: string | null;
+  /** A new-task form closed before it was created: only its creator sees it ("טיוטות"). */
+  is_draft?: boolean;
+}
+
+/** A draft's fields, as the new-task form holds them — PUT/POST /agent/tasks/drafts. */
+export interface TaskDraft {
+  title: string | null;
+  description: string | null;
+  name: string | null;
+  phone: string | null;
+  assignee: string | null;
+  team: "claims" | null;
+  due_date: string | null;
+  priority: TaskPriority;
 }
 
 /** GET /agent/tasks/people — who a task can be assigned to. */

@@ -22,6 +22,7 @@ import type {
   Identity,
   Person,
   Task,
+  TaskDraft,
   TaskChatMessage,
   TaskPriority,
   TurnRequest,
@@ -375,6 +376,32 @@ export async function addTaskEvent(id: string, type: "email" | "meeting", text: 
     method: "POST",
     body: JSON.stringify({ type, text }),
   });
+}
+
+/** Email the task's assignee what changed ("לשלוח ל… לעדכון?"); the task comes back with it noted. */
+export async function notifyAssignee(id: string, changes: string[]): Promise<Task> {
+  return request<Task>(`/agent/tasks/${encodeURIComponent(id)}/notify`, {
+    method: "POST",
+    body: JSON.stringify({ changes }),
+  });
+}
+
+/** "טיוטות": the signed-in user's own drafts. */
+export async function listDrafts(): Promise<Task[]> {
+  return request<Task[]>("/agent/tasks/drafts");
+}
+
+/** A new-task form saved as a draft: a new one, or `id`'s replaced. */
+export async function saveDraft(draft: TaskDraft, id?: string): Promise<Task> {
+  return request<Task>(id ? `/agent/tasks/drafts/${encodeURIComponent(id)}` : "/agent/tasks/drafts", {
+    method: id ? "PUT" : "POST",
+    body: JSON.stringify(draft),
+  });
+}
+
+/** A draft deleted — or created as a task. */
+export async function deleteDraft(id: string): Promise<void> {
+  await request(`/agent/tasks/drafts/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 /** What "עדכן בשורנס" would change in the client's Surense file (a client-details task). */

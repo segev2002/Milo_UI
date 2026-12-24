@@ -84,8 +84,10 @@ html[data-theme] .milo-sheet {
 }
 
 /* On a title, shown on hovering it: the pencil (its top right corner) renames the
-   column; a + at each bottom corner adds a column on that side. */
+   column, the trash (its top left corner) deletes it; a + at each bottom corner adds
+   a column on that side. */
 .milo-sheet .sheet-head-edit,
+.milo-sheet .sheet-head-delete,
 .milo-sheet .sheet-head-add {
   position: absolute;
   display: grid;
@@ -100,6 +102,10 @@ html[data-theme] .milo-sheet {
   top: 0.1875rem;
   right: 0.1875rem;
 }
+.milo-sheet .sheet-head-delete {
+  top: 0.1875rem;
+  left: 0.375rem;
+}
 .milo-sheet .sheet-head-add {
   bottom: 0.1875rem;
   background: var(--color-champagne);
@@ -111,12 +117,16 @@ html[data-theme] .milo-sheet {
 .milo-sheet .sheet-head-add.is-left {
   left: 0.375rem;
 }
-.milo-sheet .sheet-head:hover :is(.sheet-head-edit, .sheet-head-add),
-.milo-sheet :is(.sheet-head-edit, .sheet-head-add):focus-visible {
+.milo-sheet .sheet-head:hover :is(.sheet-head-edit, .sheet-head-delete, .sheet-head-add),
+.milo-sheet :is(.sheet-head-edit, .sheet-head-delete, .sheet-head-add):focus-visible {
   opacity: 1;
 }
 .milo-sheet .sheet-head-edit:hover {
   background: rgb(255 255 255 / 0.18);
+}
+.milo-sheet .sheet-head-delete:hover {
+  background: var(--color-blocked);
+  color: white;
 }
 .milo-sheet .sheet-head-add:hover {
   transform: scale(1.15);
