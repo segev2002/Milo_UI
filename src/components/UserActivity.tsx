@@ -21,6 +21,7 @@ const GROUPS: { label: string; tone: "ink" | "warm" | "milo" | "claim"; actions:
       task_due: "קביעת תאריך יעד",
       task_email: "פתיחת מייל",
       task_meeting: "קביעת פגישה",
+      task_notify: "עדכון האחראי במייל",
     },
   },
   { label: "שיחות", tone: "milo", actions: { call_upload: "שליחת שיחה לתמלול", call_retry: "תמלול מחדש", call_delete: "מחיקת שיחה" } },

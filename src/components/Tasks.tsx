@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ApiError, createTask, deleteTask, listDoneTasks, listPeople, listTasks, updateTask, uploadTaskFile } from "../lib/api";
+import { ApiError, createTask, deleteDraft, deleteTask, listDoneTasks, listDrafts, listPeople, listTasks, saveDraft, updateTask, uploadTaskFile } from "../lib/api";
 import { useCached } from "../lib/cache";
 import type { Identity, Person, Task, TaskPriority, TaskStatus } from "../types";
-import { LuCalendarClock, LuCalendarDays, LuListChecks, LuPlus, LuRefreshCw, LuSearch, LuTrash2, LuX } from "react-icons/lu";
+import { LuCalendarClock, LuCalendarDays, LuFilePen, LuListChecks, LuPlus, LuRefreshCw, LuSearch, LuTrash2, LuX } from "react-icons/lu";
 import { FileText } from "lucide-react";
 import { dragAs, dueLabel, FilePreview, TaskDetails, type PreviewFile } from "./TaskDetails";
 import { Button, DateField, FIELD, Select, Tag, when } from "./ui";
@@ -53,6 +53,13 @@ export function Tasks({ me }: { me: Identity }) {
   //: "כל המשימות שבוצעו": every done task, loaded when the popup opens.
   const [allDone, setAllDone] = useState<Task[] | null>(null);
   const [showDone, setShowDone] = useState(false);
+  //: The done list's own search: it shows everyone's done tasks, whatever the board is filtered by.
+  const [doneQuery, setDoneQuery] = useState("");
+  //: "טיוטות": the signed-in user's new-task forms closed before they were created.
+  const [drafts, setDrafts] = useState<Task[]>([]);
+  const [showDrafts, setShowDrafts] = useState(false);
+  //: The draft "משימה חדשה" was reopened from, if any.
+  const [draft, setDraft] = useState<Task | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -66,6 +73,9 @@ export function Tasks({ me }: { me: Identity }) {
 
   useEffect(() => {
     void refresh();
+    listDrafts()
+      .then(setDrafts)
+      .catch(() => setDrafts([]));
     listPeople()
       // An admin from the server's settings has no saved name; their Google name stands in.
       .then((list) => setPeople(list.map((p) => (p.email === me.email && !p.display_name ? { ...p, display_name: me.display_name } : p))))
@@ -113,15 +123,28 @@ export function Tasks({ me }: { me: Identity }) {
       .filter((e): e is string => !!e && e !== me.email && !people.some((p) => p.email === e))
       .map((e) => ({ value: e, label: personName(people, e) })),
   ];
+  const dq = doneQuery.trim().toLowerCase();
   const done = (allDone ?? []).filter(
-    (t) =>
-      (!assignee || t.assignee === assignee) &&
-      (!priority || (t.priority ?? "normal") === priority) &&
-      (!q || taskTitle(t).toLowerCase().includes(q) || (t.name ?? "").toLowerCase().includes(q)),
+    (t) => !dq || taskTitle(t).toLowerCase().includes(dq) || (t.name ?? "").toLowerCase().includes(dq),
   );
   const open = tasks?.find((t) => t.id === openId) ?? allDone?.find((t) => t.id === openId) ?? null;
 
+  /** A draft saved, or gone (created as a task, or deleted): the "טיוטות" list follows. */
+  function draftChanged(id: string, saved: Task | null) {
+    setDrafts((prev) => (saved ? [saved, ...prev.filter((d) => d.id !== id)] : prev.filter((d) => d.id !== id)));
+  }
+
+  async function removeDraft(id: string) {
+    try {
+      await deleteDraft(id);
+      draftChanged(id, null);
+    } catch (exc) {
+      setError(exc instanceof ApiError ? exc.message : "מחיקת הטיוטה נכשלה.");
+    }
+  }
+
   async function openDone() {
+    setDoneQuery("");
     setShowDone(true);
     setAllDone(null);
     try {
@@ -168,6 +191,13 @@ export function Tasks({ me }: { me: Identity }) {
         <Button variant="ghost" onClick={() => void openDone()}>
           <LuListChecks className="h-4 w-4" />
           כל המשימות שבוצעו
+        </Button>
+        <Button variant="ghost" onClick={() => setShowDrafts(true)}>
+          <LuFilePen className="h-4 w-4" />
+          טיוטות
+          {drafts.length > 0 && (
+            <span className="rounded-full bg-ink-900 px-1.5 text-[0.7rem] font-semibold text-champagne">{drafts.length}</span>
+          )}
         </Button>
         <label className="relative w-full max-w-xs">
           <LuSearch className="pointer-events-none absolute inset-y-0 right-3 z-10 my-auto h-4 w-4 text-muted" aria-hidden />
@@ -310,10 +340,22 @@ export function Tasks({ me }: { me: Identity }) {
                 <LuX className="h-5 w-5" />
               </button>
             </div>
+            <label className="relative block">
+              <LuSearch className="pointer-events-none absolute inset-y-0 right-3 z-10 my-auto h-4 w-4 text-muted" aria-hidden />
+              <input
+                type="search"
+                autoFocus
+                value={doneQuery}
+                onChange={(e) => setDoneQuery(e.target.value)}
+                placeholder="חיפוש לפי שם או כותרת"
+                aria-label="חיפוש במשימות שבוצעו"
+                className={`${FIELD} py-2 pr-9 text-sm`}
+              />
+            </label>
             {allDone === null ? (
               <p className="py-8 text-center text-sm text-muted">טוען…</p>
             ) : done.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted">אין משימות שבוצעו.</p>
+              <p className="py-8 text-center text-sm text-muted">{dq ? "לא נמצאו משימות." : "אין משימות שבוצעו."}</p>
             ) : (
               <ul className="space-y-2">
                 {done.map((task) => (
@@ -329,6 +371,57 @@ export function Tasks({ me }: { me: Identity }) {
                       // The task opens over the popup, so Esc returns to the list.
                       onOpen={() => setOpenId(task.id)}
                     />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Modal>
+      )}
+
+      {showDrafts && (
+        <Modal onClose={() => setShowDrafts(false)} size="lg">
+          <div className="space-y-4 p-5 sm:p-8">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="flex items-center gap-2 font-display text-2xl font-semibold text-ink-900">
+                טיוטות
+                <span className="rounded-full bg-paper px-2 py-0.5 text-sm font-medium text-muted">{drafts.length}</span>
+              </h2>
+              <button onClick={() => setShowDrafts(false)} aria-label="סגירה" className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-ink-900">
+                <LuX className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="text-sm text-muted">משימות שהתחלת ולא יצרת. רק את/ה רואה אותן.</p>
+            {drafts.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted">אין טיוטות.</p>
+            ) : (
+              <ul className="space-y-2">
+                {drafts.map((d) => (
+                  <li key={d.id} className="flex items-center gap-3 rounded-xl border border-line bg-white px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowDrafts(false);
+                        setDraft(d);
+                        setCreating(d.team === "claims" ? "claim" : "task");
+                      }}
+                      className="min-w-0 flex-1 text-right"
+                    >
+                      <span className="block truncate text-sm font-semibold text-ink-900">
+                        {d.title || d.name || "ללא כותרת"}
+                        {d.team === "claims" && <span className="mr-2 text-xs font-normal text-muted">תביעה</span>}
+                      </span>
+                      <span className="block text-xs text-muted">נשמרה {when(d.last_message_at)}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void removeDraft(d.id)}
+                      aria-label={`מחיקת הטיוטה ${d.title ?? ""}`}
+                      title="מחיקת הטיוטה"
+                      className="rounded-md p-1.5 text-muted hover:bg-blocked/10 hover:text-blocked"
+                    >
+                      <LuTrash2 className="h-4 w-4" />
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -357,12 +450,18 @@ export function Tasks({ me }: { me: Identity }) {
           me={me}
           claim={creating === "claim"}
           people={people}
+          draft={draft}
+          onDraft={draftChanged}
           onCreated={(task, warning) => {
             setTasks((prev) => [task, ...(prev ?? [])]);
             setCreating(null);
+            setDraft(null);
             setError(warning);
           }}
-          onClose={() => setCreating(null)}
+          onClose={() => {
+            setCreating(null);
+            setDraft(null);
+          }}
         />
       )}
     </div>
@@ -554,6 +653,8 @@ function NewTask({
   me,
   claim,
   people,
+  draft,
+  onDraft,
   onCreated,
   onClose,
 }: {
@@ -561,13 +662,30 @@ function NewTask({
   /** "תביעה חדשה": the same form, filed for the claims team. */
   claim: boolean;
   people: Person[];
+  /** The draft this form was reopened from ("טיוטות"), or null for an empty one. */
+  draft: Task | null;
+  /** A draft saved (the draft), or gone (null) — `id` is the draft's. */
+  onDraft: (id: string, saved: Task | null) => void;
   /** `warning`: the task was created, but some files did not upload. */
   onCreated: (task: Task, warning: string | null) => void;
   onClose: () => void;
 }) {
   // Whoever opens the task owns it unless they pick someone else.
-  const [form, setForm] = useState({ title: "", description: "", name: "", phone: "", assignee: me.email, due_date: "" });
-  const [priority, setPriority] = useState<TaskPriority>("normal");
+  const [form, setForm] = useState(() =>
+    draft
+      ? {
+          title: draft.title ?? "",
+          description: draft.description ?? "",
+          name: draft.name ?? "",
+          phone: draft.phone ?? "",
+          assignee: draft.assignee ?? "",
+          due_date: draft.due_date ?? "",
+        }
+      : { title: "", description: "", name: "", phone: "", assignee: me.email, due_date: "" },
+  );
+  const [priority, setPriority] = useState<TaskPriority>(draft?.priority ?? "normal");
+  //: Files dragged over the form from the computer: the files area lights up.
+  const [dropping, setDropping] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   //: A picked file, opened to look at before the task is created (the same viewer as a task's files).
   const [preview, setPreview] = useState<PreviewFile | null>(null);
@@ -579,6 +697,39 @@ function NewTask({
   const [error, setError] = useState<string | null>(null);
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) =>
     setForm({ ...form, [key]: e.target.value });
+
+  //: Anything typed or chosen: closing keeps it as a draft instead of dropping it.
+  const typed =
+    [form.title, form.description, form.name, form.phone, form.due_date].some((v) => v.trim()) || priority !== "normal";
+
+  /** Closing (Esc, outside, the button) never drops what was typed: it is saved as a
+      draft first ("טיוטות"), and the form stays open if that fails. */
+  async function close() {
+    if (busy) return;
+    if (!typed && !draft) return onClose();
+    setBusy(true);
+    try {
+      const blank = (v: string) => v.trim() || null;
+      const saved = await saveDraft(
+        {
+          title: blank(form.title),
+          description: blank(form.description),
+          name: blank(form.name),
+          phone: blank(form.phone),
+          assignee: blank(form.assignee),
+          team: claim ? "claims" : null,
+          due_date: blank(form.due_date),
+          priority,
+        },
+        draft?.id,
+      );
+      onDraft(saved.id, saved);
+      onClose();
+    } catch (exc) {
+      setError(exc instanceof ApiError ? exc.message : "שמירת הטיוטה נכשלה.");
+      setBusy(false);
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -600,6 +751,11 @@ function NewTask({
           failed.push(file.name);
         }
       }
+      if (draft) {
+        // Created: the draft has done its job. If deleting it fails it only stays in "טיוטות".
+        await deleteDraft(draft.id).catch(() => undefined);
+        onDraft(draft.id, null);
+      }
       onCreated(task, failed.length ? `המשימה נוצרה, אבל הקבצים האלה לא עלו: ${failed.join(", ")}. אפשר לצרף אותם מתוך המשימה.` : null);
     } catch (exc) {
       setError(exc instanceof ApiError ? exc.message : "יצירת המשימה נכשלה.");
@@ -608,11 +764,33 @@ function NewTask({
   }
 
   return (
-    <Modal onClose={onClose} size="lg">
+    <Modal onClose={() => void close()} size="lg">
       {/* Compact enough to fit one screen: the description is short (it grows as it is typed into
           in the task itself), and date, priority and assignee share a row. */}
-      <form onSubmit={(e) => void submit(e)} className="space-y-4 p-5 sm:p-7">
-        <h2 className="font-display text-2xl font-semibold text-ink-900">{claim ? "תביעה חדשה" : "משימה חדשה"}</h2>
+      <form
+        onSubmit={(e) => void submit(e)}
+        className="space-y-4 p-5 sm:p-7"
+        // Files from the computer, dropped anywhere on the form, join its files.
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+          setDropping(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+        }}
+        onDrop={(e) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          setDropping(false);
+          setFiles([...files, ...Array.from(e.dataTransfer.files)]);
+        }}
+      >
+        <h2 className="font-display text-2xl font-semibold text-ink-900">
+          {claim ? "תביעה חדשה" : "משימה חדשה"}
+          {draft && <span className="mr-2 align-middle text-sm font-normal text-muted">· מטיוטה</span>}
+        </h2>
         <Labelled label="כותרת">
           <input required autoFocus value={form.title} onChange={set("title")} className={`${FIELD} text-base`} />
         </Labelled>
@@ -678,9 +856,12 @@ function NewTask({
         </div>
         <div>
           <span className="mb-1.5 block text-sm font-semibold text-ink-900">
-            קבצים<span className="mr-2 text-xs font-normal text-muted">עד 20MB לקובץ</span>
+            קבצים<span className="mr-2 text-xs font-normal text-muted">עד 20MB לקובץ · אפשר לגרור לכאן</span>
+            {files.length > 0 && <span className="mr-2 text-xs font-normal text-muted">· קבצים לא נשמרים בטיוטה</span>}
           </span>
-          <div className="flex flex-wrap gap-2">
+          <div
+            className={`flex flex-wrap gap-2 rounded-xl transition ${dropping ? "bg-milo/5 outline-dashed outline-2 outline-offset-4 outline-milo" : ""}`}
+          >
             {files.map((file, i) => (
               // The same tile as a task's own files: click to look at it, the trash to drop it.
               <div
@@ -732,9 +913,27 @@ function NewTask({
           <Button type="submit" disabled={busy}>
             {busy && files.length ? "מעלה קבצים…" : "יצירת המשימה"}
           </Button>
-          <Button variant="ghost" onClick={onClose}>
-            ביטול
+          <Button variant="ghost" onClick={() => void close()} disabled={busy}>
+            {typed || draft ? "שמירה כטיוטה" : "ביטול"}
           </Button>
+          {draft && (
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() =>
+                void deleteDraft(draft.id)
+                  .then(() => {
+                    onDraft(draft.id, null);
+                    onClose();
+                  })
+                  .catch((exc) => setError(exc instanceof ApiError ? exc.message : "מחיקת הטיוטה נכשלה."))
+              }
+              className="mr-auto text-blocked"
+            >
+              <LuTrash2 className="h-4 w-4" />
+              מחיקת הטיוטה
+            </Button>
+          )}
         </div>
       </form>
       {preview && <FilePreview file={preview} onClose={closePreview} />}

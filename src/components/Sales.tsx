@@ -907,6 +907,16 @@ function SalesSheetView({ onError, onChange }: { onError: (e: string | null) => 
     }, "שמירת הסיכום נכשלה.");
   }
 
+  /** A title's trash: the column leaves this tab. What was typed in it stays on the rows,
+      so nothing is lost for good — it is only no longer shown. */
+  async function deleteColumn(id: string, label: string) {
+    if (!sheet) return;
+    const list = sheet.columns ?? DEFAULT_COLUMNS;
+    if (list.length <= 1) return;
+    const ok = await confirmDialog({ title: `למחוק את העמודה "${label}" מהגיליון?`, confirmLabel: "מחיקה", danger: true });
+    if (ok) void saveColumns(list.filter((c) => c.id !== id));
+  }
+
   /** A new column next to the one at `at`: on its right ("right") or its left. */
   function addColumn(at: number, side: "right" | "left") {
     if (!sheet) return;
@@ -1146,6 +1156,17 @@ function SalesSheetView({ onError, onChange }: { onError: (e: string | null) => 
                     >
                       <LuPencil className="h-3 w-3" aria-hidden />
                     </button>
+                    {columns.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => void deleteColumn(c.id, c.label)}
+                        aria-label={`מחיקת העמודה ${c.label}`}
+                        title="מחיקת העמודה"
+                        className="sheet-head-delete"
+                      >
+                        <LuTrash2 className="h-3 w-3" aria-hidden />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => addColumn(ci, "right")}

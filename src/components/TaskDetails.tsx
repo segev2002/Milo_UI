@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { addTaskEvent, ApiError, deleteTaskFile, surenseUpdate, surenseUpdatePreview, renameTaskFile, taskConversation, taskMediaPdfUrl, taskMediaUrl, updateTask, uploadTaskFile } from "../lib/api";
+import { addTaskEvent, ApiError, deleteTaskFile, notifyAssignee, surenseUpdate, surenseUpdatePreview, renameTaskFile, taskConversation, taskMediaPdfUrl, taskMediaUrl, updateTask, uploadTaskFile } from "../lib/api";
 import type { Identity, Person, Task, TaskChatMessage, TaskPriority, TaskStatus } from "../types";
-import { LuCalendarDays, LuCheck, LuChevronDown, LuDownload, LuExternalLink, LuFileText, LuMail, LuMessageCircle, LuPaperclip, LuPlus, LuSave, LuTrash2, LuX } from "react-icons/lu";
+import { LuCalendarDays, LuCheck, LuChevronDown, LuDownload, LuExternalLink, LuFileText, LuMail, LuMessageCircle, LuPaperclip, LuPlus, LuSave, LuSend, LuTrash2, LuX } from "react-icons/lu";
 import { FileText, Pencil } from "lucide-react";
 import { byMilo, COLUMNS, Modal, personName, PRIORITY, sourceLabel, sourceTone, taskTitle } from "./Tasks";
 import { Button, confirmDialog, DateField, FIELD, openGoogle, Select, Tag, when } from "./ui";
@@ -54,6 +54,17 @@ export function TaskDetails({
   }, [description]);
   //: The file whose name is being typed (its key), and the name so far.
   const [renaming, setRenaming] = useState<{ key: string; name: string } | null>(null);
+  //: Files dragged over the task from the computer: the files area lights up.
+  const [dropping, setDropping] = useState(false);
+  //: The task as it was when opened, or when its assignee was last emailed: "לשלוח ל… לעדכון?" offers what changed since.
+  const [baseline, setBaseline] = useState(task);
+  //: The moment the update email went — "נשלח" shows for a few seconds after.
+  const [notifiedAt, setNotifiedAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (!notifiedAt) return;
+    const timer = window.setTimeout(() => setNotifiedAt(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notifiedAt]);
 
   /** Saves the typed name; a name typed without the extension keeps the file's own. */
   function rename(file: PreviewFile) {
@@ -95,6 +106,36 @@ export function TaskDetails({
     if (await saveAll()) onClose();
   }
 
+  /** Files dropped on the task from the computer, uploaded one by one, as "צירוף קובץ" does. */
+  async function dropFiles(e: DragEvent) {
+    e.preventDefault();
+    setDropping(false);
+    for (const file of [...e.dataTransfer.files]) {
+      if (file.size > MAX_FILE_BYTES) {
+        setError(`"${file.name}" גדול מ-20MB.`);
+        continue;
+      }
+      if (!(await save(() => uploadTaskFile(task.id, file), `העלאת "${file.name}" נכשלה.`))) break;
+    }
+  }
+
+  //: Someone else's task: they are asked about, once something has changed.
+  const assignee = task.assignee && task.assignee.includes("@") && task.assignee !== me.email ? task.assignee : null;
+  //: What changed since `baseline`, a line each — what is typed and not saved yet counts too (it is saved first).
+  const updates = assignee ? whatChanged(baseline, { ...task, ...changes }, people) : [];
+
+  /** "לשלוח ל… לעדכון?": saves what is typed, then emails the assignee what changed. */
+  async function notify() {
+    const lines = updates;
+    if (!(await saveAll())) return;
+    const ok = await save(async () => {
+      const updated = await notifyAssignee(task.id, lines);
+      setBaseline(updated);
+      return updated;
+    }, "שליחת העדכון נכשלה.");
+    if (ok) setNotifiedAt(Date.now());
+  }
+
   /** A mail or a meeting about this task, filled in, in the user's own Google account. */
   function openInGoogle(kind: "email" | "meeting") {
     const subject = title.trim() || taskTitle(task);
@@ -129,7 +170,22 @@ export function TaskDetails({
   return (
     <Modal onClose={() => void close()} size="xl">
       {/* A column the height of the panel, so the save bar sits at its bottom even on a short task. */}
-      <div className="flex min-h-full flex-col">
+      <div
+        className="flex min-h-full flex-col"
+        // Files from the computer only: a file dragged out of the task is not one of them.
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+          setDropping(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+        }}
+        onDrop={(e) => {
+          if (e.dataTransfer.types.includes("Files")) void dropFiles(e);
+        }}
+      >
       <div className="sticky top-0 z-10 flex items-start gap-3 border-b border-line bg-white px-4 py-4 sm:px-6">
         <input
           value={title}
@@ -200,7 +256,9 @@ export function TaskDetails({
           </Section>
 
           <Section title="קבצים">
-            <div className="flex flex-wrap gap-2">
+            <div
+              className={`flex flex-wrap gap-2 rounded-xl transition ${dropping ? "bg-milo/5 outline-dashed outline-2 outline-offset-4 outline-milo" : ""}`}
+            >
               {files.map((file, i) =>
                 renaming?.key === file.key ? (
                   <input
@@ -268,6 +326,7 @@ export function TaskDetails({
               <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-dashed border-ink-300 px-3 py-1.5 text-sm text-ink-700 hover:bg-ink-50">
                 <LuPlus className="h-4 w-4" />
                 צירוף קובץ
+                <span className="text-[0.75rem] text-muted">· או גרירה לכאן</span>
                 <input
                   type="file"
                   className="hidden"
@@ -427,6 +486,20 @@ export function TaskDetails({
             "כל השינויים שמורים"
           )}
         </span>
+        {assignee && (notifiedAt || updates.length > 0) && (
+          <span className="mr-auto" title={updates.join("\n")} onMouseDown={(e) => e.preventDefault()}>
+            {notifiedAt ? (
+              <span className="flex items-center gap-1.5 text-sm text-ink-700">
+                <LuCheck className="h-4 w-4" /> נשלח עדכון ל{personName(people, assignee)}
+              </span>
+            ) : (
+              <Button variant="task" onClick={() => void notify()} disabled={busy}>
+                <LuSend className="h-4 w-4" />
+                לשלוח ל{personName(people, assignee)} לעדכון?
+              </Button>
+            )}
+          </span>
+        )}
       </div>
       </div>
       {preview && <FilePreview file={preview} onClose={() => setPreview(null)} />}
@@ -439,6 +512,30 @@ export function TaskDetails({
     (`url` a blob: URL, `pdf` empty — there is nothing on the server to convert). */
 export type PreviewFile = { name: string; key: string; url: string; pdf: string };
 const previewFile = (name: string, key: string): PreviewFile => ({ name, key, url: taskMediaUrl(key), pdf: taskMediaPdfUrl(key) });
+
+/** The server's limit on an attached file (tasks_router MAX_FILE_BYTES). */
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
+/** What changed on a task from `before` to `after`, a line each, for the assignee's update email. */
+function whatChanged(before: Task, after: Task, people: Person[]): string[] {
+  const lines: string[] = [];
+  if ((after.title ?? "") !== (before.title ?? "")) lines.push(`הכותרת: ${after.title ?? ""}`);
+  if ((after.description ?? "") !== (before.description ?? ""))
+    lines.push(after.description?.trim() ? `התיאור עודכן: ${after.description.trim().slice(0, 250)}` : "התיאור נמחק");
+  if (after.status !== before.status)
+    lines.push(`הסטטוס: ${COLUMNS.find((c) => c.status === after.status)?.label ?? after.status}`);
+  if ((after.assignee ?? "") !== (before.assignee ?? ""))
+    lines.push(after.assignee ? `האחראי/ת: ${personName(people, after.assignee)}` : "השיוך הוסר");
+  if ((after.due_date ?? "") !== (before.due_date ?? ""))
+    lines.push(after.due_date ? `תאריך היעד: ${dueLabel(after.due_date)}` : "תאריך היעד הוסר");
+  if ((after.priority ?? "normal") !== (before.priority ?? "normal"))
+    lines.push(`העדיפות: ${PRIORITY[after.priority ?? "normal"].label}`);
+  const had = new Set(before.files.map((f) => f.key));
+  const has = new Set(after.files.map((f) => f.key));
+  for (const f of after.files) if (!had.has(f.key)) lines.push(`צורף קובץ: ${f.name}`);
+  for (const f of before.files) if (!has.has(f.key)) lines.push(`נמחק קובץ: ${f.name}`);
+  return lines;
+}
 
 /** How many lines of a task's history show before "כל ההיסטוריה". */
 const HISTORY_LINES = 4;
@@ -607,6 +704,8 @@ function describe(event: Task["events"][number], people: Person[]): string {
       return "השווה את הפרטים מול שורנס";
     case "surense_updated":
       return event.text ?? "עדכן/ה את הלקוח בשורנס";
+    case "notified":
+      return `שלח/ה עדכון במייל ל${personName(people, event.text)}`;
   }
 }
 
